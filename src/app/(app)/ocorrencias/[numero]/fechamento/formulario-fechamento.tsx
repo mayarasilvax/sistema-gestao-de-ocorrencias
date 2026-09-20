@@ -1,7 +1,6 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 import {
@@ -13,6 +12,7 @@ import {
   Trash2,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { BotaoLink } from "@/components/comuns/botao-link";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
@@ -270,13 +270,10 @@ export function FormularioFechamento({ numero }: { numero: string }) {
               : "O preenchimento final só é liberado depois que a guarnição regressa ao quartel."}
           </AlertDescription>
         </Alert>
-        <Button
-          variant="outline"
-          render={<Link href={`/ocorrencias/${numero}`} />}
-        >
+        <BotaoLink variant="outline" href={`/ocorrencias/${numero}`}>
           <ArrowLeft className="size-4" aria-hidden />
           Ver ficha da ocorrência
-        </Button>
+        </BotaoLink>
       </div>
     );
   }
@@ -284,15 +281,15 @@ export function FormularioFechamento({ numero }: { numero: string }) {
   return (
     <div className="space-y-6">
       <div>
-        <Button
+        <BotaoLink
           variant="ghost"
           size="sm"
           className="mb-3"
-          render={<Link href={`/ocorrencias/${numero}`} />}
+          href={`/ocorrencias/${numero}`}
         >
           <ArrowLeft className="size-4" aria-hidden />
           Voltar para a ficha
-        </Button>
+        </BotaoLink>
         <p className="tabular text-sm font-bold text-primary">
           {ocorrencia.numero}
         </p>
@@ -657,14 +654,9 @@ export function FormularioFechamento({ numero }: { numero: string }) {
             </>
           )}
         </Button>
-        <Button
-          type="button"
-          variant="outline"
-          size="lg"
-          render={<Link href={`/ocorrencias/${numero}`} />}
-        >
+        <BotaoLink variant="outline" size="lg" href={`/ocorrencias/${numero}`}>
           Cancelar
-        </Button>
+        </BotaoLink>
       </div>
     </div>
   );

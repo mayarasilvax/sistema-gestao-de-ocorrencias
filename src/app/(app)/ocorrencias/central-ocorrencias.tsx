@@ -3,7 +3,7 @@
 import { useMemo, useState } from "react";
 import Link from "next/link";
 import { ClipboardList, Flame, MapPin, Radio, Truck } from "lucide-react";
-import { Button } from "@/components/ui/button";
+import { BotaoLink } from "@/components/comuns/botao-link";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { CartaoSecao } from "@/components/comuns/cartao-secao";
@@ -72,10 +72,10 @@ export function CentralOcorrencias() {
             Marque os horários informados via rádio com um clique.
           </p>
         </div>
-        <Button render={<Link href="/ocorrencias/nova" />}>
+        <BotaoLink href="/ocorrencias/nova">
           <Flame className="size-4" aria-hidden />
           Nova ocorrência
-        </Button>
+        </BotaoLink>
       </div>
 
       {lista.erro ? (
@@ -128,12 +128,9 @@ export function CentralOcorrencias() {
           titulo="Nenhuma ocorrência nesta aba"
           descricao="Assim que um chamado for registrado ele aparece aqui."
           acao={
-            <Button
-              variant="outline"
-              render={<Link href="/ocorrencias/nova" />}
-            >
+            <BotaoLink variant="outline" href="/ocorrencias/nova">
               Abrir nova ocorrência
-            </Button>
+            </BotaoLink>
           }
         />
       ) : (
@@ -224,16 +221,12 @@ export function CentralOcorrencias() {
                     A guarnição regressou. O preenchimento final é obrigatório
                     para concluir a ficha.
                   </p>
-                  <Button
+                  <BotaoLink
                     size="sm"
-                    render={
-                      <Link
-                        href={`/ocorrencias/${ocorrencia.numero}/fechamento`}
-                      />
-                    }
+                    href={`/ocorrencias/${ocorrencia.numero}/fechamento`}
                   >
                     Preencher relatório
-                  </Button>
+                  </BotaoLink>
                 </div>
               ) : null}
             </CartaoSecao>

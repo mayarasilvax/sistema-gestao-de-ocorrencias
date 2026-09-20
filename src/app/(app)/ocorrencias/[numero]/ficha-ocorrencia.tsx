@@ -1,6 +1,5 @@
 "use client";
 
-import Link from "next/link";
 import {
   ArrowLeft,
   ClipboardList,
@@ -12,6 +11,7 @@ import {
   Users,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { BotaoLink } from "@/components/comuns/botao-link";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { CartaoSecao } from "@/components/comuns/cartao-secao";
@@ -60,10 +60,10 @@ export function FichaOcorrencia({ numero }: { numero: string }) {
             {recurso.erro ?? "Ocorrência não encontrada."}
           </AlertDescription>
         </Alert>
-        <Button variant="outline" render={<Link href="/ocorrencias" />}>
+        <BotaoLink variant="outline" href="/ocorrencias">
           <ArrowLeft className="size-4" aria-hidden />
           Voltar para a central
-        </Button>
+        </BotaoLink>
       </div>
     );
   }
@@ -77,10 +77,10 @@ export function FichaOcorrencia({ numero }: { numero: string }) {
   return (
     <div className="space-y-6">
       <div className="no-print flex flex-wrap items-center justify-between gap-3">
-        <Button variant="ghost" size="sm" render={<Link href="/ocorrencias" />}>
+        <BotaoLink variant="ghost" size="sm" href="/ocorrencias">
           <ArrowLeft className="size-4" aria-hidden />
           Central de ocorrências
-        </Button>
+        </BotaoLink>
         <div className="flex flex-wrap gap-2">
           <Button
             variant="outline"
@@ -92,15 +92,13 @@ export function FichaOcorrencia({ numero }: { numero: string }) {
             Gerar PDF / certidão
           </Button>
           {ocorrencia.status === "AGUARDANDO_RELATORIO" ? (
-            <Button
+            <BotaoLink
               size="sm"
-              render={
-                <Link href={`/ocorrencias/${ocorrencia.numero}/fechamento`} />
-              }
+              href={`/ocorrencias/${ocorrencia.numero}/fechamento`}
             >
               <ClipboardList className="size-4" aria-hidden />
               Preencher relatório final
-            </Button>
+            </BotaoLink>
           ) : null}
         </div>
       </div>
@@ -218,15 +216,13 @@ export function FichaOcorrencia({ numero }: { numero: string }) {
                 : "Preencha os campos obrigatórios para concluir a ficha."}
             </p>
             {ocorrencia.status === "AGUARDANDO_RELATORIO" ? (
-              <Button
+              <BotaoLink
                 size="sm"
                 className="no-print"
-                render={
-                  <Link href={`/ocorrencias/${ocorrencia.numero}/fechamento`} />
-                }
+                href={`/ocorrencias/${ocorrencia.numero}/fechamento`}
               >
                 Preencher agora
-              </Button>
+              </BotaoLink>
             ) : null}
           </div>
         </CartaoSecao>
