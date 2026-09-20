@@ -1,0 +1,242 @@
+@import "tailwindcss";
+@import "tw-animate-css";
+@import "shadcn/tailwind.css";
+
+@custom-variant dark (&:is(.dark *));
+
+@theme inline {
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --font-sans: var(--font-sans);
+  --font-mono: var(--font-geist-mono);
+  --font-heading: var(--font-sans);
+  --color-sidebar-ring: var(--sidebar-ring);
+  --color-sidebar-border: var(--sidebar-border);
+  --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
+  --color-sidebar-accent: var(--sidebar-accent);
+  --color-sidebar-primary-foreground: var(--sidebar-primary-foreground);
+  --color-sidebar-primary: var(--sidebar-primary);
+  --color-sidebar-foreground: var(--sidebar-foreground);
+  --color-sidebar: var(--sidebar);
+  --color-chart-5: var(--chart-5);
+  --color-chart-4: var(--chart-4);
+  --color-chart-3: var(--chart-3);
+  --color-chart-2: var(--chart-2);
+  --color-chart-1: var(--chart-1);
+  --color-ring: var(--ring);
+  --color-input: var(--input);
+  --color-border: var(--border);
+  --color-destructive: var(--destructive);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-accent: var(--accent);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-muted: var(--muted);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-secondary: var(--secondary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-primary: var(--primary);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-popover: var(--popover);
+  --color-card-foreground: var(--card-foreground);
+  --color-card: var(--card);
+  --color-status-andamento: var(--status-andamento);
+  --color-status-andamento-suave: var(--status-andamento-suave);
+  --color-status-aguardando: var(--status-aguardando);
+  --color-status-aguardando-suave: var(--status-aguardando-suave);
+  --color-status-concluida: var(--status-concluida);
+  --color-status-concluida-suave: var(--status-concluida-suave);
+  --color-brand-escuro: var(--brand-escuro);
+  --color-grafico-serie-1: var(--grafico-serie-1);
+  --color-grafico-serie-2: var(--grafico-serie-2);
+  --color-grafico-andamento: var(--grafico-andamento);
+  --color-grafico-aguardando: var(--grafico-aguardando);
+  --color-grafico-concluida: var(--grafico-concluida);
+  --color-grafico-grade: var(--grafico-grade);
+  --radius-sm: calc(var(--radius) * 0.6);
+  --radius-md: calc(var(--radius) * 0.8);
+  --radius-lg: var(--radius);
+  --radius-xl: calc(var(--radius) * 1.4);
+  --radius-2xl: calc(var(--radius) * 1.8);
+  --radius-3xl: calc(var(--radius) * 2.2);
+  --radius-4xl: calc(var(--radius) * 2.6);
+}
+
+:root {
+  /* Paleta extraída dos mockups: vermelho bombeiro sobre cinza-azulado claro. */
+  --background: #f4f5f9;
+  --foreground: #1c1f26;
+  --card: #ffffff;
+  --card-foreground: #1c1f26;
+  --popover: #ffffff;
+  --popover-foreground: #1c1f26;
+  --primary: #b02318;
+  --primary-foreground: #ffffff;
+  --brand-escuro: #8d1c12;
+  --secondary: #2c2f36;
+  --secondary-foreground: #ffffff;
+  --muted: #eef0f5;
+  --muted-foreground: #5d6472;
+  --accent: #fbeceb;
+  --accent-foreground: #8d1c12;
+  --destructive: #c0261a;
+  --border: #e1e4ec;
+  --input: #d8dce6;
+  --ring: #b02318;
+
+  --status-andamento: #b45309;
+  --status-andamento-suave: #fef3c7;
+  --status-aguardando: #1d4ed8;
+  --status-aguardando-suave: #dbeafe;
+  --status-concluida: #15803d;
+  --status-concluida-suave: #dcfce7;
+
+  /*
+   * Cores de gráfico validadas com scripts/validate_palette.js (faixa de
+   * luminosidade, piso de croma, separação para daltonismo e contraste).
+   * Séries nominais de valor único usam apenas `serie-1`; `serie-2` entra
+   * somente onde existem de fato duas séries.
+   */
+  --grafico-serie-1: #b02318;
+  --grafico-serie-2: #2a78d6;
+  --grafico-andamento: #b45309;
+  --grafico-aguardando: #1d4ed8;
+  --grafico-concluida: #15803d;
+  --grafico-grade: #e6e9f0;
+
+  --chart-1: #b02318;
+  --chart-2: #2a78d6;
+  --chart-3: #b45309;
+  --chart-4: #15803d;
+  --chart-5: #6b4fa0;
+
+  --radius: 0.4rem;
+  --sidebar: #ffffff;
+  --sidebar-foreground: #1c1f26;
+  --sidebar-primary: #b02318;
+  --sidebar-primary-foreground: #ffffff;
+  --sidebar-accent: #fbeceb;
+  --sidebar-accent-foreground: #8d1c12;
+  --sidebar-border: #e1e4ec;
+  --sidebar-ring: #b02318;
+}
+
+.dark {
+  --background: #14161b;
+  --foreground: #eceef2;
+  --card: #1c1f26;
+  --card-foreground: #eceef2;
+  --popover: #1c1f26;
+  --popover-foreground: #eceef2;
+  --primary: #e0483a;
+  --primary-foreground: #14161b;
+  --brand-escuro: #b02318;
+  --secondary: #2a2e37;
+  --secondary-foreground: #eceef2;
+  --muted: #262a33;
+  --muted-foreground: #9aa2b1;
+  --accent: #34212020;
+  --accent-foreground: #f0a49b;
+  --destructive: #e0483a;
+  --border: #ffffff1a;
+  --input: #ffffff26;
+  --ring: #e0483a;
+
+  --status-andamento: #fbbf24;
+  --status-andamento-suave: #3d2f0d;
+  --status-aguardando: #7aa2f7;
+  --status-aguardando-suave: #16243f;
+  --status-concluida: #4ade80;
+  --status-concluida-suave: #123021;
+
+  /* Degraus próprios do modo escuro — não é a inversão automática do claro. */
+  --grafico-serie-1: #e0483a;
+  --grafico-serie-2: #3987e5;
+  --grafico-andamento: #bd8318;
+  --grafico-aguardando: #6090e6;
+  --grafico-concluida: #2fa05c;
+  --grafico-grade: #2c2f38;
+
+  --chart-1: #e0483a;
+  --chart-2: #3987e5;
+  --chart-3: #bd8318;
+  --chart-4: #2fa05c;
+  --chart-5: #9085e9;
+
+  --sidebar: #1c1f26;
+  --sidebar-foreground: #eceef2;
+  --sidebar-primary: #e0483a;
+  --sidebar-primary-foreground: #14161b;
+  --sidebar-accent: #262a33;
+  --sidebar-accent-foreground: #f0a49b;
+  --sidebar-border: #ffffff1a;
+  --sidebar-ring: #e0483a;
+}
+
+@layer base {
+  * {
+    @apply border-border outline-ring/50;
+  }
+  body {
+    @apply bg-background text-foreground;
+  }
+  html {
+    @apply font-sans;
+  }
+}
+@layer components {
+  /*
+   * Cartão com a faixa vermelha à esquerda — o elemento visual que se repete
+   * em todos os blocos dos mockups.
+   */
+  .cartao-secao {
+    @apply rounded-md border border-border border-l-4 border-l-primary bg-card shadow-sm;
+  }
+
+  /* Título de seção em vermelho com a divisória logo abaixo. */
+  .titulo-secao {
+    @apply border-b border-border pb-3 text-lg font-bold tracking-tight text-primary;
+  }
+}
+
+@layer base {
+  /* Tabular numbers deixam protocolos e horários alinhados nas tabelas. */
+  .tabular {
+    font-variant-numeric: tabular-nums;
+  }
+}
+
+/*
+ * Impressão — o botão "Gerar PDF / certidão" usa a caixa de impressão do
+ * navegador, então a ficha precisa sair legível em papel: sem cabeçalho de
+ * navegação, sem botões e com as faixas coloridas preservadas.
+ */
+@media print {
+  .no-print,
+  header nav,
+  footer {
+    display: none !important;
+  }
+
+  :root {
+    --background: #ffffff;
+  }
+
+  body {
+    background: #ffffff;
+  }
+
+  main {
+    max-width: none !important;
+    padding: 0 !important;
+  }
+
+  .cartao-secao {
+    break-inside: avoid;
+    box-shadow: none;
+    border-color: #d4d7e0;
+  }
+
+  a[href]::after {
+    content: "";
+  }
+}
