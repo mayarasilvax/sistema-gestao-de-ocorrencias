@@ -37,8 +37,15 @@ import { lerSessao } from "./sessao";
  *   NEXT_PUBLIC_API_BASE_URL=https://api.exemplo.gov.br
  */
 
-const MODO = process.env.NEXT_PUBLIC_API_MODE === "http" ? "http" : "mock";
-const BASE_URL = process.env.NEXT_PUBLIC_API_BASE_URL ?? "/api";
+// As variáveis são lidas pelo nome literal de propósito: é assim que o Next
+// as substitui pelo valor no bundle em tempo de build. Acesso dinâmico
+// (process.env[nome]) não é substituído e chegaria indefinido no navegador.
+//
+// O `||` aqui é intencional no lugar de `??`: um painel de deploy pode gravar
+// a variável com string vazia, e vazio deve significar "não configurado".
+const MODO =
+  process.env.NEXT_PUBLIC_API_MODE?.trim() === "http" ? "http" : "mock";
+const BASE_URL = process.env.NEXT_PUBLIC_API_BASE_URL?.trim() || "/api";
 
 /** Latência artificial para que os estados de carregamento fiquem visíveis. */
 const LATENCIA_MOCK_MS = 220;
