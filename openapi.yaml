@@ -1,0 +1,1077 @@
+openapi: 3.1.0
+
+info:
+  title: Gestor de Ocorrências — Corpo de Bombeiros
+  version: 1.0.0
+  description: |
+    ## Convenções
+
+    - Datas em ISO-8601 **com fuso**: UTC com `Z` ou com offset (`-03:00`). O
+      front aceita os dois e converte para o horário de Brasília na exibição.
+      Nunca sem fuso.
+    - Toda rota que escreve exige `Authorization: Bearer <token>`. As leituras
+      aceitam o token mas não o exigem. O front envia o token em **todas** as
+      chamadas quando há sessão, então exigir também nas leituras não quebra
+      nada.
+
+    ## Como o front trata erros
+
+    Para qualquer status fora de 2xx, o front lê o corpo e **mostra
+    `erro.mensagem` ao bombeiro, exatamente como vier**. Por isso a mensagem
+    precisa ser uma frase em português, pensada para quem está no plantão.
+
+    `erro.codigo` e `erro.campos` não são lidos pelas telas hoje, mas fazem
+    parte do contrato. Um 401 não leva o usuário de volta ao login.
+
+    Todo endpoint que responde com sucesso devolve um corpo JSON, inclusive os
+    POSTs. O front sempre lê o corpo, então um `204 No Content` quebraria a tela.
+
+    ## CORS
+
+    O front chama a API direto do navegador. Se a API ficar em um domínio
+    diferente do front, configurem o CORS:
+
+    - Permitir a origem onde o front estiver publicado.
+    - Permitir os métodos `GET` e `POST`.
+    - Permitir os cabeçalhos `Authorization` e `Content-Type`.
+    - Responder às requisições `OPTIONS` em **todas** as rotas, inclusive nas de
+      `GET`: o front envia `Content-Type: application/json` em toda chamada, e
+      isso faz o navegador consultar o servidor antes de cada uma.
+
+    ## O que o servidor preenche e o cliente nunca envia
+
+    `numero` (protocolo), `marcadores.abertura`, `assinadoEm`, `auditoria[]`,
+    `criadoEm`, `atualizadoEm`.
+
+servers:
+  - url: https://api.exemplo.com.br
+    description: Produção
+
+tags:
+  - name: Autenticação
+  - name: Ocorrências
+  - name: Indicadores
+  - name: Catálogos
+
+security:
+  - bearerAuth: []
+
+paths:
+  /auth/login:
+    post:
+      tags: [Autenticação]
+      summary: Autentica o bombeiro de plantão
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/LoginRequest'
+      responses:
+        '200':
+          description: Autenticado
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LoginResponse'
+        '400':
+          $ref: '#/components/responses/CorpoInvalido'
+        '401':
+          $ref: '#/components/responses/CredenciaisInvalidas'
+
+  /ocorrencias:
+    get:
+      tags: [Ocorrências]
+      summary: Lista ocorrências com os filtros da busca avançada
+      security:
+        - {}
+        - bearerAuth: []
+      description: |
+        Ordenação padrão: `marcadores.abertura` **decrescente**.
+
+        `total` é a contagem **antes** do recorte da página — a tela de consulta
+        mostra a contagem errada se vier o total da página.
+      parameters:
+        - name: q
+          in: query
+          description: |
+            Busca livre em protocolo, título, descrição, bairro, logradouro e
+            cidade. Insensível a acento e caixa.
+          schema: { type: string }
+        - name: status
+          in: query
+          schema: { $ref: '#/components/schemas/StatusOcorrencia' }
+        - name: natureza
+          in: query
+          schema: { $ref: '#/components/schemas/NaturezaOcorrencia' }
+        - name: bairro
+          in: query
+          description: Comparação exata, sem diferenciar acento nem maiúsculas.
+          schema: { type: string }
+        - name: de
+          in: query
+          description: Data de abertura inicial, inclusiva. Fuso America/Sao_Paulo.
+          schema: { type: string, format: date }
+        - name: ate
+          in: query
+          description: Data de abertura final, inclusiva. Fuso America/Sao_Paulo.
+          schema: { type: string, format: date }
+        - name: comObito
+          in: query
+          description: Quando `true`, apenas fichas com `aph.houveObito`.
+          schema: { type: boolean }
+        - name: comApoioPolicial
+          in: query
+          description: |
+            Quando `true`, apenas fichas cujo `aph.orgaosApoio` inclui um órgão
+            policial: **Polícia Militar** ou **Polícia Civil**.
+          schema: { type: boolean }
+        - name: pagina
+          in: query
+          description: O front sempre envia `pagina=1`; nenhuma tela tem paginação hoje.
+          schema: { type: integer, minimum: 1, default: 1 }
+        - name: porPagina
+          in: query
+          description: |
+            **Não limitem abaixo de 200.** O front pede `porPagina=200` na Central
+            de Ocorrências e monta as colunas (em andamento, aguardando relatório,
+            concluídas) a partir dessa única página. Um teto menor faz ocorrências
+            sumirem da Central sem nenhum erro. A Consulta pede 50, e a tela
+            inicial pede 5 (filtrando `status=EM_ANDAMENTO`).
+          schema: { type: integer, minimum: 1, default: 20 }
+      responses:
+        '200':
+          description: Página de resultados
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ListaOcorrenciasResponse'
+
+    post:
+      tags: [Ocorrências]
+      summary: Abre o chamado e despacha a guarnição
+      description: |
+        O servidor gera `numero` via sequencial por ano-mês e preenche
+        `marcadores.abertura`. A ficha nasce em `EM_ANDAMENTO`.
+
+        Obrigatórios: `titulo`, `endereco.logradouro`, `endereco.bairro` e ao
+        menos uma viatura em `viaturasIds`.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CriarOcorrenciaRequest'
+      responses:
+        '201':
+          description: Ocorrência criada
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Ocorrencia'
+        '400':
+          $ref: '#/components/responses/CorpoInvalido'
+        '401':
+          $ref: '#/components/responses/NaoAutenticado'
+        '422':
+          $ref: '#/components/responses/DadosInvalidos'
+
+  /ocorrencias/{numero}:
+    parameters:
+      - $ref: '#/components/parameters/Numero'
+    get:
+      tags: [Ocorrências]
+      summary: Ficha completa pelo protocolo
+      security:
+        - {}
+        - bearerAuth: []
+      responses:
+        '200':
+          description: Ficha encontrada
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Ocorrencia'
+        '404':
+          $ref: '#/components/responses/NaoEncontrado'
+
+  /ocorrencias/{numero}/marcadores:
+    parameters:
+      - $ref: '#/components/parameters/Numero'
+    post:
+      tags: [Ocorrências]
+      summary: Registra um horário informado via rádio
+      description: |
+        A ordem é obrigatória e cada marcador só pode ser registrado **uma vez**:
+
+        ```
+        saidaGaragem → chegadaLocal → regresso → chegadaQuartel
+        ```
+
+        Registrar `chegadaQuartel` também muda o status para
+        `AGUARDANDO_RELATORIO`.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RegistrarMarcadorRequest'
+      responses:
+        '200':
+          description: Ocorrência atualizada
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Ocorrencia'
+        '400':
+          $ref: '#/components/responses/CorpoInvalido'
+        '401':
+          $ref: '#/components/responses/NaoAutenticado'
+        '404':
+          $ref: '#/components/responses/NaoEncontrado'
+        '409':
+          $ref: '#/components/responses/TransicaoInvalida'
+
+  /ocorrencias/{numero}/fechamento:
+    parameters:
+      - $ref: '#/components/parameters/Numero'
+    post:
+      tags: [Ocorrências]
+      summary: Preenchimento final obrigatório (APH)
+      description: |
+        Só aceito quando o status é `AGUARDANDO_RELATORIO`. Passando todas as
+        travas, a ficha vai para `CONCLUIDA` e não reabre.
+
+        `assinadoEm` é preenchido pelo servidor; o cliente não envia.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/FecharOcorrenciaRequest'
+      responses:
+        '200':
+          description: Ocorrência concluída
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Ocorrencia'
+        '400':
+          $ref: '#/components/responses/CorpoInvalido'
+        '401':
+          $ref: '#/components/responses/NaoAutenticado'
+        '404':
+          $ref: '#/components/responses/NaoEncontrado'
+        '409':
+          $ref: '#/components/responses/TransicaoInvalida'
+        '422':
+          $ref: '#/components/responses/FechamentoIncompleto'
+
+  /dashboard:
+    get:
+      tags: [Indicadores]
+      summary: Indicadores e séries dos gráficos
+      security:
+        - {}
+        - bearerAuth: []
+      responses:
+        '200':
+          description: Indicadores do período
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DashboardResponse'
+
+  /catalogos:
+    get:
+      tags: [Catálogos]
+      summary: Listas de opções dos formulários
+      security:
+        - {}
+        - bearerAuth: []
+      description: |
+        Viaturas, bombeiros, hospitais, órgãos de apoio, materiais e bairros que
+        aparecem como opção nas telas, vindos das tabelas do banco.
+
+        O front foi feito antes do back-end e por isso ainda traz essas listas
+        embutidas no próprio código; ele vai passar a buscá-las aqui. O formato
+        desta resposta é o mesmo das listas embutidas, para que a troca seja
+        direta.
+
+        Devolvam só os itens ativos. A tela exibe cada lista na ordem recebida.
+      responses:
+        '200':
+          description: Catálogos
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CatalogosResponse'
+
+components:
+
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+
+  parameters:
+    Numero:
+      name: numero
+      in: path
+      required: true
+      description: |
+        O **protocolo** (`2026-09-0001`), não o id interno. É o identificador
+        que o bombeiro digita e lê no rádio.
+      schema:
+        $ref: '#/components/schemas/Protocolo'
+
+  responses:
+    CredenciaisInvalidas:
+      description: Identificador ou senha inválidos
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/CorpoErro' }
+          example:
+            erro:
+              codigo: CREDENCIAIS_INVALIDAS
+              mensagem: Matrícula ou senha inválida.
+
+    CorpoInvalido:
+      description: Corpo da requisição não é JSON válido
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/CorpoErro' }
+          example:
+            erro:
+              codigo: DADOS_INVALIDOS
+              mensagem: Corpo da requisição inválido.
+
+    NaoAutenticado:
+      description: Token ausente, inválido ou expirado
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/CorpoErro' }
+          example:
+            erro:
+              codigo: NAO_AUTENTICADO
+              mensagem: Sessão inválida ou expirada.
+
+    NaoEncontrado:
+      description: Protocolo inexistente
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/CorpoErro' }
+          example:
+            erro:
+              codigo: NAO_ENCONTRADO
+              mensagem: Nenhuma ocorrência encontrada com o protocolo 2026-09-9999.
+
+    DadosInvalidos:
+      description: Corpo malformado ou campos de abertura faltando
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/CorpoErro' }
+          example:
+            erro:
+              codigo: DADOS_INVALIDOS
+              mensagem: Dados de abertura incompletos.
+              campos:
+                - campo: endereco.bairro
+                  mensagem: Informe o bairro.
+
+    TransicaoInvalida:
+      description: |
+        Ação incompatível com o status atual: marcador fora de ordem, marcador
+        repetido, fechamento antes do regresso, ou ficha já concluída.
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/CorpoErro' }
+          example:
+            erro:
+              codigo: TRANSICAO_INVALIDA
+              mensagem: 'Não é possível registrar "Chegada ao local" neste momento.'
+
+    FechamentoIncompleto:
+      description: |
+        APH sem os campos obrigatórios. `campos` detalha cada pendência. A tela
+        de fechamento já valida tudo antes de enviar e só mostra `mensagem`, então
+        na prática este erro aparece só se o servidor for mais exigente que o
+        front.
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/CorpoErro' }
+          example:
+            erro:
+              codigo: FECHAMENTO_INCOMPLETO
+              mensagem: Preencha todos os campos obrigatórios antes de concluir.
+              campos:
+                - campo: hospitaisDestino
+                  mensagem: Informe para qual hospital a vítima foi encaminhada.
+                - campo: relatoFinal
+                  mensagem: O relato final deve ter ao menos 30 caracteres.
+
+  schemas:
+
+    # ---------------------------------------------------------------- enums
+
+    StatusOcorrencia:
+      type: string
+      description: |
+        Ciclo de vida, sem volta:
+        `EM_ANDAMENTO` → `AGUARDANDO_RELATORIO` → `CONCLUIDA`
+      enum: [EM_ANDAMENTO, AGUARDANDO_RELATORIO, CONCLUIDA]
+
+    OrigemChamado:
+      type: string
+      enum: [RADIO, TELEFONE, PRESENCIAL, APP_190]
+
+    NaturezaOcorrencia:
+      type: string
+      enum:
+        - INCENDIO_RESIDENCIAL
+        - INCENDIO_VEICULAR
+        - INCENDIO_VEGETACAO
+        - RESGATE_VEICULAR
+        - ATENDIMENTO_PRE_HOSPITALAR
+        - SALVAMENTO_ALTURA
+        - SALVAMENTO_AQUATICO
+        - CAPTURA_ANIMAL
+        - PRODUTO_PERIGOSO
+        - DESABAMENTO
+        - OUTROS
+
+    Gravidade:
+      type: string
+      enum: [BAIXA, MEDIA, ALTA, CRITICA]
+
+    EstadoVitima:
+      type: string
+      enum: [ILESA, FERIDA_LEVE, FERIDA_GRAVE, OBITO]
+
+    MarcadorTemporal:
+      type: string
+      description: Marcadores registráveis. `abertura` não entra — é automático.
+      enum: [saidaGaragem, chegadaLocal, regresso, chegadaQuartel]
+
+    AcaoAuditoria:
+      type: string
+      enum: [ABERTURA, MARCADOR_TEMPORAL, EDICAO, FECHAMENTO]
+
+    CodigoErro:
+      type: string
+      enum:
+        - CREDENCIAIS_INVALIDAS
+        - NAO_AUTENTICADO
+        - NAO_ENCONTRADO
+        - DADOS_INVALIDOS
+        - TRANSICAO_INVALIDA
+        - FECHAMENTO_INCOMPLETO
+
+    # ------------------------------------------------------------ primitivos
+
+    Protocolo:
+      type: string
+      pattern: '^\d{4}-(0[1-9]|1[0-2])-\d{4}$'
+      description: Protocolo sequencial AAAA-MM-NNNN, reiniciado a cada mês.
+      examples: ['2026-09-0001']
+
+    DataHora:
+      type: string
+      format: date-time
+      description: ISO-8601 com fuso — `Z` ou offset (`-03:00`). Nunca sem fuso.
+      examples: ['2026-09-20T18:30:07.000Z']
+
+    # ----------------------------------------------------------------- erro
+
+    ErroValidacao:
+      type: object
+      required: [campo, mensagem]
+      properties:
+        campo:
+          type: string
+          description: Caminho do campo, como o front o nomeia.
+          examples: [hospitaisDestino, endereco.bairro]
+        mensagem:
+          type: string
+
+    CorpoErro:
+      type: object
+      required: [erro]
+      properties:
+        erro:
+          type: object
+          required: [codigo, mensagem]
+          properties:
+            codigo: { $ref: '#/components/schemas/CodigoErro' }
+            mensagem: { type: string }
+            campos:
+              type: array
+              description: Só em erros de validação.
+              items: { $ref: '#/components/schemas/ErroValidacao' }
+
+    # --------------------------------------------------------------- domínio
+
+    Endereco:
+      type: object
+      required: [logradouro, bairro, cidade, uf]
+      properties:
+        cep:
+          type: string
+          maxLength: 9
+          description: Texto livre como digitado no formulário (com ou sem hífen). O front não normaliza.
+          examples: ['38400-000']
+        logradouro: { type: string }
+        numero:
+          type: string
+          description: Texto, não inteiro — existe `S/N` e `100-A`.
+        complemento: { type: string }
+        bairro: { type: string }
+        cidade: { type: string }
+        uf:
+          type: string
+          minLength: 2
+          maxLength: 2
+          description: O formulário envia em maiúsculas.
+        pontoReferencia: { type: string }
+
+    Solicitante:
+      type: object
+      description: Ambos opcionais — chamado anônimo é comum.
+      properties:
+        nome: { type: string }
+        telefone: { type: string }
+
+    Viatura:
+      type: object
+      required: [id, prefixo, tipo]
+      properties:
+        id:
+          type: string
+          examples: [vtr-01]
+        prefixo:
+          type: string
+          description: O que aparece na tela.
+          examples: [ABT-01]
+        tipo:
+          type: string
+          examples: [Auto Bomba Tanque]
+
+    Bombeiro:
+      type: object
+      required: [id, matricula, nome, patente]
+      properties:
+        id:
+          type: string
+          examples: [bm-01]
+        matricula:
+          type: string
+          examples: ['101234']
+        nome:
+          type: string
+          examples: [Cap. Ana Ribeiro]
+        patente:
+          type: string
+          examples: [Capitã]
+
+    MarcadoresTemporais:
+      type: object
+      required: [abertura]
+      description: |
+        A ordem é obrigatória: cada marcador só existe se o anterior existir.
+      properties:
+        abertura:
+          allOf: [{ $ref: '#/components/schemas/DataHora' }]
+          description: Preenchido pelo servidor na criação.
+        saidaGaragem: { $ref: '#/components/schemas/DataHora' }
+        chegadaLocal: { $ref: '#/components/schemas/DataHora' }
+        regresso: { $ref: '#/components/schemas/DataHora' }
+        chegadaQuartel: { $ref: '#/components/schemas/DataHora' }
+
+    Vitima:
+      type: object
+      required: [id, estado]
+      properties:
+        id:
+          type: string
+          description: |
+            No corpo do fechamento vem um id **temporário** gerado pelo cliente
+            (`vit-1758400000000-0`), único só dentro do formulário. O servidor
+            deve descartá-lo e gerar o próprio.
+        nome:
+          type: string
+          description: Ausente quando a vítima não foi identificada.
+        idade:
+          type: integer
+          minimum: 0
+          maximum: 130
+        sexo:
+          type: string
+          enum: [M, F, NAO_INFORMADO]
+        estado: { $ref: '#/components/schemas/EstadoVitima' }
+        hospitalDestino:
+          type: string
+          description: |
+            Nome do hospital que recebeu esta vítima. O formulário de fechamento
+            atual não preenche o campo — só a lista geral `hospitaisDestino`.
+
+    MaterialUtilizado:
+      type: object
+      required: [id, nome, quantidade, unidade]
+      properties:
+        id:
+          type: string
+          description: |
+            Id **temporário** do cliente (`mat-1758400000000-0`), NÃO o id do
+            catálogo. Resolvam o material por `nome`.
+        nome:
+          type: string
+          description: |
+            Escolhido da lista de `GET /catalogos` (hoje embutida no front, com os
+            mesmos nomes da carga inicial do banco). É por ele que a API acha o material (o `id` não serve).
+          examples: ['Água']
+        quantidade:
+          type: number
+          exclusiveMinimum: 0
+          description: |
+            Número, não string. Material fracionário existe (3,5 L de LGE), e
+            `numeric` do Postgres sai como `"3000.000"` em muitos drivers —
+            converter antes de serializar.
+          examples: [3000]
+        unidade:
+          type: string
+          examples: [L, un]
+
+    AtendimentoAPHBase:
+      type: object
+      description: |
+        O preenchimento final **sem** `assinadoEm`. É exatamente o corpo do
+        `POST /fechamento` — daí a base separada: `assinadoEm` é do servidor, e
+        em JSON Schema não há como subtrair um campo obrigatório depois.
+      required:
+        - houveVitimas
+        - vitimas
+        - houveObito
+        - houveEncaminhamentoHospitalar
+        - hospitaisDestino
+        - houveApoioExterno
+        - orgaosApoio
+        - materiaisUtilizados
+        - nenhumMaterialUtilizado
+        - relatoFinal
+        - responsavelMatricula
+        - responsavelNome
+      properties:
+        houveVitimas:
+          type: boolean
+          description: |
+            Quando `false`, **ignorem `vitimas`**: a tela não limpa o array ao
+            desmarcar, então pode chegar `false` com vítimas preenchidas.
+        vitimas:
+          type: array
+          description: |
+            Com `houveVitimas = true`, precisa ter ao menos uma vítima. Devolvam
+            na ordem em que chegaram.
+          items: { $ref: '#/components/schemas/Vitima' }
+        houveObito:
+          type: boolean
+          description: |
+            Com `true`, ao menos uma vítima precisa ter `estado: OBITO`. O front DERIVA do estado das vítimas. Recomendado recalcular a partir
+            de `vitimas` em vez de gravar o valor recebido.
+        houveEncaminhamentoHospitalar:
+          type: boolean
+          description: Com `true`, `hospitaisDestino` precisa ter ao menos um hospital.
+        hospitaisDestino:
+          type: array
+          description: |
+            **Nomes**, não ids, escolhidos da lista de `GET /catalogos` (hoje embutida no
+            front, com os mesmos nomes da carga inicial do banco). A API resolve nome → id.
+          items: { type: string }
+        houveApoioExterno:
+          type: boolean
+          description: Com `true`, `orgaosApoio` precisa ter ao menos um órgão.
+        orgaosApoio:
+          type: array
+          description: |
+            **Nomes**, não ids, escolhidos da lista de `GET /catalogos` (hoje embutida no
+            front, com os mesmos nomes da carga inicial do banco). A API resolve nome → id.
+          items: { type: string }
+        materiaisUtilizados:
+          type: array
+          items: { $ref: '#/components/schemas/MaterialUtilizado' }
+        nenhumMaterialUtilizado:
+          type: boolean
+          description: |
+            Declaração explícita de que nada foi gasto. Existe para que uma
+            lista vazia por esquecimento não passe pela validação. Exclusivo
+            com `materiaisUtilizados` — nunca os dois, nunca nenhum.
+        relatoFinal:
+          type: string
+          minLength: 30
+          description: Mínimo de 30 caracteres após `trim()`.
+        responsavelMatricula:
+          type: string
+          description: Assinatura. Obrigatória e não vazia. A API resolve matrícula → usuário.
+        responsavelNome: { type: string }
+
+    AtendimentoAPH:
+      description: O preenchimento final já assinado, como aparece em `Ocorrencia.aph`.
+      allOf:
+        - $ref: '#/components/schemas/AtendimentoAPHBase'
+        - type: object
+          required: [assinadoEm]
+          properties:
+            assinadoEm:
+              allOf: [{ $ref: '#/components/schemas/DataHora' }]
+              description: Preenchido pelo servidor no instante do fechamento.
+
+    RegistroAuditoria:
+      type: object
+      required: [id, acao, descricao, usuarioMatricula, usuarioNome, registradoEm]
+      description: |
+        Trilha de segurança, gerada pelo servidor — o cliente nunca escreve
+        nesta lista. A ficha exibe `descricao` como vier, então o texto é o que
+        o bombeiro lê. Textos usados hoje (a concordância pode ser ajustada):
+
+        | Quando | `acao` | `descricao` |
+        |---|---|---|
+        | Abertura | `ABERTURA` | Ocorrência aberta e guarnição despachada. |
+        | Marcador `saidaGaragem` | `MARCADOR_TEMPORAL` | Saída da garagem registrada via rádio. |
+        | Marcador `chegadaLocal` | `MARCADOR_TEMPORAL` | Chegada ao local registrada via rádio. |
+        | Marcador `regresso` | `MARCADOR_TEMPORAL` | Regresso do local registrada via rádio. |
+        | Marcador `chegadaQuartel` | `MARCADOR_TEMPORAL` | Chegada ao quartel registrada via rádio. |
+        | Fechamento | `FECHAMENTO` | Preenchimento final validado e ocorrência concluída. |
+
+        `EDICAO` está reservado: nenhuma rota atual o gera.
+      properties:
+        id: { type: string }
+        acao: { $ref: '#/components/schemas/AcaoAuditoria' }
+        descricao:
+          type: string
+          examples: ['Chegada ao local registrada via rádio.']
+        usuarioMatricula: { type: string }
+        usuarioNome: { type: string }
+        registradoEm: { $ref: '#/components/schemas/DataHora' }
+
+    Ocorrencia:
+      type: object
+      required:
+        - id
+        - numero
+        - status
+        - origem
+        - natureza
+        - gravidade
+        - titulo
+        - descricaoInicial
+        - endereco
+        - viaturas
+        - equipe
+        - marcadores
+        - auditoria
+        - criadoPor
+        - criadoEm
+        - atualizadoEm
+      properties:
+        id:
+          type: string
+          description: Id interno. As rotas usam o `numero`, não este campo.
+        numero: { $ref: '#/components/schemas/Protocolo' }
+        status: { $ref: '#/components/schemas/StatusOcorrencia' }
+        origem: { $ref: '#/components/schemas/OrigemChamado' }
+        natureza: { $ref: '#/components/schemas/NaturezaOcorrencia' }
+        gravidade: { $ref: '#/components/schemas/Gravidade' }
+        titulo: { type: string }
+        descricaoInicial: { type: string }
+        solicitante: { $ref: '#/components/schemas/Solicitante' }
+        endereco: { $ref: '#/components/schemas/Endereco' }
+        viaturas:
+          type: array
+          items: { $ref: '#/components/schemas/Viatura' }
+        equipe:
+          type: array
+          items: { $ref: '#/components/schemas/Bombeiro' }
+        marcadores: { $ref: '#/components/schemas/MarcadoresTemporais' }
+        aph:
+          allOf: [{ $ref: '#/components/schemas/AtendimentoAPH' }]
+          description: Ausente até o fechamento.
+        auditoria:
+          type: array
+          description: Em ordem cronológica crescente — a ficha exibe na ordem recebida.
+          items: { $ref: '#/components/schemas/RegistroAuditoria' }
+        criadoPor:
+          type: string
+          description: Matrícula do bombeiro que abriu o chamado.
+        criadoEm: { $ref: '#/components/schemas/DataHora' }
+        atualizadoEm: { $ref: '#/components/schemas/DataHora' }
+
+    UsuarioSessao:
+      type: object
+      required: [matricula, nome, patente, quartel]
+      properties:
+        matricula: { type: string }
+        nome: { type: string }
+        patente: { type: string }
+        quartel:
+          type: string
+          examples: ['3º Batalhão de Bombeiros Militar']
+
+    # ------------------------------------------------------- requisições
+
+    LoginRequest:
+      type: object
+      required: [identificador, senha]
+      properties:
+        identificador:
+          type: string
+          description: |
+            Matrícula **ou** CPF, com ou sem pontuação: removam o que não é dígito
+            antes de comparar. A tela de login pede "Matrícula ou CPF".
+          examples: ['101234']
+        senha:
+          type: string
+          format: password
+
+    LoginResponse:
+      type: object
+      required: [token, usuario]
+      properties:
+        token:
+          type: string
+          description: |
+            JWT. Hoje o front guarda o token no `localStorage` do navegador; em
+            produção, o recomendado é cookie `httpOnly` + `SameSite` — combinar o
+            formato com o front antes de fechar este endpoint.
+        usuario: { $ref: '#/components/schemas/UsuarioSessao' }
+
+    CriarOcorrenciaRequest:
+      type: object
+      required: [origem, natureza, gravidade, titulo, descricaoInicial, endereco, viaturasIds, equipeIds]
+      properties:
+        origem: { $ref: '#/components/schemas/OrigemChamado' }
+        natureza: { $ref: '#/components/schemas/NaturezaOcorrencia' }
+        gravidade: { $ref: '#/components/schemas/Gravidade' }
+        titulo: { type: string, minLength: 1 }
+        descricaoInicial: { type: string }
+        solicitante: { $ref: '#/components/schemas/Solicitante' }
+        endereco: { $ref: '#/components/schemas/Endereco' }
+        viaturasIds:
+          type: array
+          minItems: 1
+          description: |
+            Ao menos uma é obrigatória. Ids vindos de `GET /catalogos`. Enquanto o
+            front usar a lista embutida, ele envia exatamente
+            `vtr-01`, `vtr-02`, `vtr-03`, `vtr-04`, `vtr-05`, `vtr-06`, `vtr-07` — esses ids precisam existir no banco.
+          items: { type: string }
+          examples: [[vtr-01]]
+        equipeIds:
+          type: array
+          description: |
+            Ids vindos de `GET /catalogos`. Enquanto o front usar a lista embutida,
+            ele envia exatamente `bm-01`, `bm-02`, `bm-03`, `bm-04`, `bm-05`, `bm-06`, `bm-07`, `bm-08` —
+            esses ids precisam existir no banco.
+          items: { type: string }
+          examples: [[bm-01, bm-03]]
+
+    RegistrarMarcadorRequest:
+      type: object
+      required: [marcador]
+      properties:
+        marcador: { $ref: '#/components/schemas/MarcadorTemporal' }
+        registradoEm:
+          allOf: [{ $ref: '#/components/schemas/DataHora' }]
+          description: Ausente, o servidor usa o instante da requisição.
+
+    FecharOcorrenciaRequest:
+      description: |
+        `AtendimentoAPH` **sem** `assinadoEm` — esse campo é do servidor.
+      allOf:
+        - $ref: '#/components/schemas/AtendimentoAPHBase'
+
+    # --------------------------------------------------------- respostas
+
+    ListaOcorrenciasResponse:
+      type: object
+      required: [dados, total, pagina, porPagina]
+      properties:
+        dados:
+          type: array
+          items: { $ref: '#/components/schemas/Ocorrencia' }
+        total:
+          type: integer
+          description: Contagem **antes** da paginação.
+        pagina: { type: integer }
+        porPagina: { type: integer }
+
+    ContagemRotulada:
+      type: object
+      required: [chave, label, total]
+      properties:
+        chave:
+          type: string
+          description: Valor do enum, ou o nome do bairro.
+          examples: [RESGATE_VEICULAR]
+        label:
+          type: string
+          description: |
+            **Texto exibido no gráfico, como vier.** Para os bairros, é o próprio
+            nome. Para os enums, usem exatamente estes rótulos:
+
+            | Status | Rótulo |
+            |---|---|
+            | `EM_ANDAMENTO` | Em andamento |
+            | `AGUARDANDO_RELATORIO` | Aguardando relatório |
+            | `CONCLUIDA` | Concluída |
+
+            | Origem | Rótulo |
+            |---|---|
+            | `RADIO` | Rádio |
+            | `TELEFONE` | Telefone |
+            | `PRESENCIAL` | Presencial |
+            | `APP_190` | Aplicativo 190 |
+
+            | Natureza | Rótulo |
+            |---|---|
+            | `INCENDIO_RESIDENCIAL` | Incêndio residencial |
+            | `INCENDIO_VEICULAR` | Incêndio veicular |
+            | `INCENDIO_VEGETACAO` | Incêndio em vegetação |
+            | `RESGATE_VEICULAR` | Resgate veicular |
+            | `ATENDIMENTO_PRE_HOSPITALAR` | Atendimento pré-hospitalar |
+            | `SALVAMENTO_ALTURA` | Salvamento em altura |
+            | `SALVAMENTO_AQUATICO` | Salvamento aquático |
+            | `CAPTURA_ANIMAL` | Captura de animal |
+            | `PRODUTO_PERIGOSO` | Produto perigoso |
+            | `DESABAMENTO` | Desabamento |
+            | `OUTROS` | Outros |
+          examples: ['Resgate veicular']
+        total: { type: integer }
+
+    SerieDiaria:
+      type: object
+      required: [data, abertas, concluidas]
+      properties:
+        data:
+          type: string
+          format: date
+          description: 'Só a data, `AAAA-MM-DD`, sem hora: o gráfico monta o rótulo a partir dela.'
+        abertas:
+          type: integer
+          description: Ocorrências abertas neste dia.
+        concluidas:
+          type: integer
+          description: |
+            Das ocorrências **abertas neste dia**, quantas já estão `CONCLUIDA`
+            (e não quantas foram concluídas neste dia).
+
+    DashboardResponse:
+      type: object
+      required:
+        - totais
+        - tempoMedioRespostaMin
+        - tempoMedioEmpenhoMin
+        - porStatus
+        - porNatureza
+        - porOrigem
+        - porBairro
+        - porDia
+      properties:
+        totais:
+          type: object
+          required: [emAndamento, aguardandoRelatorio, concluidas, noMes, comObito, comApoioPolicial]
+          properties:
+            emAndamento: { type: integer }
+            aguardandoRelatorio: { type: integer }
+            concluidas: { type: integer }
+            noMes:
+              type: integer
+              description: Ocorrências abertas no mês corrente (horário de Brasília).
+            comObito:
+              type: integer
+              description: Ocorrências com `aph.houveObito = true`.
+            comApoioPolicial:
+              type: integer
+              description: Ocorrências com apoio policial — mesmo critério do filtro `comApoioPolicial`.
+        tempoMedioRespostaMin:
+          type: [integer, 'null']
+          description: |
+            `abertura` → `chegadaLocal`, em minutos inteiros. `null` quando não
+            há marcadores suficientes — **não** troquem por `0`: zero minuto de
+            resposta é afirmação falsa, e o gráfico do front trata `null`.
+        tempoMedioEmpenhoMin:
+          type: [integer, 'null']
+          description: '`abertura` → `chegadaQuartel`, em minutos inteiros.'
+        porStatus:
+          type: array
+          description: |
+            Ordenada por `total` decrescente — a tela exibe na ordem recebida.
+            Só entram as categorias com pelo menos uma ocorrência.
+          items: { $ref: '#/components/schemas/ContagemRotulada' }
+        porNatureza:
+          type: array
+          description: |
+            Ordenada por `total` decrescente — a tela exibe na ordem recebida.
+            Só entram as categorias com pelo menos uma ocorrência.
+          items: { $ref: '#/components/schemas/ContagemRotulada' }
+        porOrigem:
+          type: array
+          description: |
+            Ordenada por `total` decrescente — a tela exibe na ordem recebida.
+            Só entram as categorias com pelo menos uma ocorrência.
+          items: { $ref: '#/components/schemas/ContagemRotulada' }
+        porBairro:
+          type: array
+          maxItems: 6
+          description: Os 6 bairros com mais ocorrências, por `total` decrescente.
+          items: { $ref: '#/components/schemas/ContagemRotulada' }
+        porDia:
+          type: array
+          minItems: 30
+          maxItems: 30
+          description: |
+            **30 dias corridos**, do mais antigo para hoje, incluindo os dias com
+            zero ocorrências — senão a linha do gráfico fica com buracos. O dia é
+            o de Brasília.
+          items: { $ref: '#/components/schemas/SerieDiaria' }
+
+    CatalogosResponse:
+      type: object
+      required: [viaturas, bombeiros, hospitais, orgaosApoio, materiais, bairros]
+      properties:
+        viaturas:
+          type: array
+          description: Opções de viatura na abertura. O `id` é o que volta em `viaturasIds`.
+          items: { $ref: '#/components/schemas/Viatura' }
+        bombeiros:
+          type: array
+          description: Opções da guarnição na abertura. O `id` é o que volta em `equipeIds`.
+          items: { $ref: '#/components/schemas/Bombeiro' }
+        hospitais:
+          type: array
+          description: Nomes oferecidos no fechamento. O nome é o que volta em `hospitaisDestino`.
+          items: { type: string }
+        orgaosApoio:
+          type: array
+          description: Nomes oferecidos no fechamento. O nome é o que volta em `orgaosApoio`.
+          items: { type: string }
+        materiais:
+          type: array
+          description: Opções de material no fechamento.
+          items:
+            type: object
+            required: [nome, unidade]
+            properties:
+              nome:
+                type: string
+                description: É o que volta em `materiaisUtilizados[].nome`.
+              unidade:
+                type: string
+                description: Exibida ao lado da quantidade (`un`, `L`).
+        bairros:
+          type: array
+          description: |
+            Na abertura, são só sugestões: o campo de bairro aceita qualquer
+            texto. Na consulta, são a lista **fechada** do filtro de bairro — um
+            bairro que não estiver aqui não pode ser filtrado, só encontrado pela
+            busca livre.
+          items: { type: string }

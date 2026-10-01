@@ -6,7 +6,7 @@ entrega da ficha final preenchida.
 
 > **Escopo:** este repositório é **somente front-end**. O back-end ainda não
 > foi desenvolvido — os dados são mockados no navegador e o contrato esperado
-> da API está documentado em [`docs/api-contract.md`](docs/api-contract.md).
+> da API está em [`openapi.yaml`](openapi.yaml).
 
 ## Sumário
 
@@ -187,7 +187,6 @@ configuração adicional. Em modo mock não há variáveis obrigatórias.
 
 ## Documentação
 
-| Documento | Conteúdo |
-|---|---|
-| [`docs/api-contract.md`](docs/api-contract.md) | **Contrato completo da API** — endpoints, payloads, erros e regras que o back-end precisa implementar |
-| [`docs/escopo-funcional.md`](docs/escopo-funcional.md) | Escopo original do sistema, como levantado |
+O contrato da API que o back-end precisa implementar — rotas, formatos de
+requisição e resposta, erros e regras de negócio — está em
+[`openapi.yaml`](openapi.yaml), no formato OpenAPI 3.1.

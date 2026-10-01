@@ -51,3 +51,7 @@ CLAUDE.md
 
 # permitir o exemplo de env no repo
 !.env.example
+
+# documentação e scripts do banco (ficam só na máquina local)
+/docs/
+/db/
