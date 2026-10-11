@@ -39,4 +39,36 @@ public class Ocorrencia
     public DateTimeOffset CriadoEm { get; set; }
 
     public DateTimeOffset AtualizadoEm { get; set; }
+
+    // --- Preenchimento final (APH) — preenchido só no fechamento ---
+
+    public bool? HouveVitimas { get; set; }
+
+    /// <summary>Lista de vítimas serializada em JSON (ver <see cref="DTOs.VitimaDto"/>).</summary>
+    public string? VitimasJson { get; set; }
+
+    public bool? HouveObito { get; set; }
+
+    public bool? HouveEncaminhamentoHospitalar { get; set; }
+
+    /// <summary>Nomes dos hospitais, serializados em JSON (lista de string).</summary>
+    public string? HospitaisDestinoJson { get; set; }
+
+    public bool? HouveApoioExterno { get; set; }
+
+    /// <summary>Nomes dos órgãos de apoio, serializados em JSON (lista de string).</summary>
+    public string? OrgaosApoioJson { get; set; }
+
+    /// <summary>Materiais utilizados, serializados em JSON (ver <see cref="DTOs.MaterialUtilizadoDto"/>).</summary>
+    public string? MateriaisUtilizadosJson { get; set; }
+
+    public bool? NenhumMaterialUtilizado { get; set; }
+
+    public string? RelatoFinal { get; set; }
+
+    public string? ResponsavelMatricula { get; set; }
+
+    public string? ResponsavelNome { get; set; }
+
+    public DateTimeOffset? AssinadoEm { get; set; }
 }

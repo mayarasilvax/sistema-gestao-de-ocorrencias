@@ -55,3 +55,4 @@ CLAUDE.md
 # documentação e scripts do banco (ficam só na máquina local)
 /docs/
 /db/
+*.db

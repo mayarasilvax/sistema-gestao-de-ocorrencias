@@ -26,6 +26,9 @@ namespace GestorOcorrencias.Api.Migrations
                     b.Property<DateTimeOffset>("Abertura")
                         .HasColumnType("TEXT");
 
+                    b.Property<DateTimeOffset?>("AssinadoEm")
+                        .HasColumnType("TEXT");
+
                     b.Property<DateTimeOffset>("AtualizadoEm")
                         .HasColumnType("TEXT");
 
@@ -50,13 +53,34 @@ namespace GestorOcorrencias.Api.Migrations
                         .IsRequired()
                         .HasColumnType("TEXT");
 
+                    b.Property<string>("HospitaisDestinoJson")
+                        .HasColumnType("TEXT");
+
+                    b.Property<bool?>("HouveApoioExterno")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<bool?>("HouveEncaminhamentoHospitalar")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<bool?>("HouveObito")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<bool?>("HouveVitimas")
+                        .HasColumnType("INTEGER");
+
                     b.Property<string>("Logradouro")
                         .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("MateriaisUtilizadosJson")
                         .HasColumnType("TEXT");
 
                     b.Property<string>("Natureza")
                         .IsRequired()
                         .HasColumnType("TEXT");
+
+                    b.Property<bool?>("NenhumMaterialUtilizado")
+                        .HasColumnType("INTEGER");
 
                     b.Property<string>("Numero")
                         .IsRequired()
@@ -66,11 +90,23 @@ namespace GestorOcorrencias.Api.Migrations
                         .IsRequired()
                         .HasColumnType("TEXT");
 
+                    b.Property<string>("OrgaosApoioJson")
+                        .HasColumnType("TEXT");
+
                     b.Property<string>("Origem")
                         .IsRequired()
                         .HasColumnType("TEXT");
 
                     b.Property<DateTimeOffset?>("Regresso")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("RelatoFinal")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("ResponsavelMatricula")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("ResponsavelNome")
                         .HasColumnType("TEXT");
 
                     b.Property<DateTimeOffset?>("SaidaGaragem")
@@ -86,6 +122,9 @@ namespace GestorOcorrencias.Api.Migrations
 
                     b.Property<string>("Uf")
                         .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("VitimasJson")
                         .HasColumnType("TEXT");
 
                     b.HasKey("Id");
