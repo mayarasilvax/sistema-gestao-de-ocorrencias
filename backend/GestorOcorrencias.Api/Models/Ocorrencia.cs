@@ -3,17 +3,14 @@ namespace GestorOcorrencias.Api.Models;
 public class Ocorrencia
 {
     public int Id { get; set; }
-
     public string Numero { get; set; } = string.Empty;
-
+    public string Gravidade { get; set; } = string.Empty;
+    public string ViaturasIdsJson { get; set; } = "[]";
+    public string EquipeIdsJson { get; set; } = "[]";
     public string Status { get; set; } = "EM_ANDAMENTO";
-
     public string Origem { get; set; } = string.Empty;
-
     public string Natureza { get; set; } = string.Empty;
-
     public string Titulo { get; set; } = string.Empty;
-
     public string DescricaoInicial { get; set; } = string.Empty;
 
     public string Logradouro { get; set; } = string.Empty;
@@ -25,6 +22,18 @@ public class Ocorrencia
     public string Cidade { get; set; } = string.Empty;
 
     public string Uf { get; set; } = string.Empty;
+
+    // Informações complementares do endereço
+    public string? Cep { get; set; }
+    public string? Complemento { get; set; }
+    public string? PontoReferencia { get; set; }
+
+    // Dados do solicitante
+    public string? SolicitanteNome { get; set; }
+    public string? SolicitanteTelefone { get; set; }
+
+    // Responsável pela abertura
+    public string? CriadoPorMatricula { get; set; }
 
     public DateTimeOffset Abertura { get; set; }
 
@@ -71,4 +80,6 @@ public class Ocorrencia
     public string? ResponsavelNome { get; set; }
 
     public DateTimeOffset? AssinadoEm { get; set; }
+    // Histórico de ações realizadas na ocorrência
+    public List<RegistroAuditoria> Auditoria { get; set; } = new();
 }

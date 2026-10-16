@@ -1,13 +1,17 @@
 using System.Text.Json;
+using System.Security.Claims;
 using GestorOcorrencias.Api.Data;
 using GestorOcorrencias.Api.Models;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.AspNetCore.Authorization;
 using GestorOcorrencias.Api.DTOs;
+using GestorOcorrencias.Api.Services;
 
 namespace GestorOcorrencias.Api.Controllers;
 
 [ApiController]
+[Authorize]
 [Route("ocorrencias")]
 public class OcorrenciasController : ControllerBase
 {
@@ -17,23 +21,87 @@ public class OcorrenciasController : ControllerBase
     {
         _context = context;
     }
-
-    [HttpGet]
-    public async Task<ActionResult<IEnumerable<Ocorrencia>>> Listar()
+    [HttpGet("{numero}/auditoria")]
+    public async Task<IActionResult> ConsultarAuditoria(string numero)
     {
-        var ocorrencias = await _context.Ocorrencias
+        var registros = await _context.RegistrosAuditoria
             .AsNoTracking()
+            .Where(a => a.Ocorrencia.Numero == numero)
+            .OrderBy(a => a.Id)
+            .Select(a => new
+            {
+                a.Id,
+                a.Acao,
+                a.Descricao,
+                a.UsuarioMatricula,
+                a.UsuarioNome,
+                a.RegistradoEm
+            })
             .ToListAsync();
 
-        return Ok(ocorrencias);
+        return Ok(registros);
+    }
+
+    [HttpGet]
+    public async Task<IActionResult> Listar(
+        [FromQuery] string? status,
+        [FromQuery] string? natureza,
+        [FromQuery] string? bairro,
+        [FromQuery] string? q,
+        [FromQuery] int pagina = 1,
+        [FromQuery] int porPagina = 20)
+    {
+        pagina = Math.Max(1, pagina);
+        porPagina = Math.Clamp(porPagina, 1, 500);
+
+        var consulta = _context.Ocorrencias
+            .AsNoTracking()
+            .Include(o => o.Auditoria)
+            .AsQueryable();
+
+        if (!string.IsNullOrWhiteSpace(status))
+            consulta = consulta.Where(o => o.Status == status);
+
+        if (!string.IsNullOrWhiteSpace(natureza))
+            consulta = consulta.Where(o => o.Natureza == natureza);
+
+        if (!string.IsNullOrWhiteSpace(bairro))
+            consulta = consulta.Where(o => o.Bairro.Contains(bairro));
+
+        if (!string.IsNullOrWhiteSpace(q))
+            consulta = consulta.Where(o =>
+                o.Numero.Contains(q) ||
+                o.Titulo.Contains(q) ||
+                o.Logradouro.Contains(q) ||
+                o.Bairro.Contains(q));
+
+        var total = await consulta.CountAsync();
+
+        var ocorrencias = await consulta
+            .OrderByDescending(o => o.Id)
+            .Skip((pagina - 1) * porPagina)
+            .Take(porPagina)
+            .ToListAsync();
+
+        var dados = ocorrencias
+            .Select(OcorrenciaMapper.ParaResposta)
+            .ToList();
+
+        return Ok(new
+        {
+            dados,
+            total,
+            pagina,
+            porPagina
+        });
     }
 
     [HttpGet("{numero}")]
-    public async Task<ActionResult<Ocorrencia>> ObterPorNumero(
-        string numero)
+    public async Task<IActionResult> ObterPorNumero(string numero)
     {
         var ocorrencia = await _context.Ocorrencias
             .AsNoTracking()
+            .Include(o => o.Auditoria)
             .FirstOrDefaultAsync(o => o.Numero == numero);
 
         if (ocorrencia is null)
@@ -41,56 +109,78 @@ public class OcorrenciasController : ControllerBase
             return NotFound();
         }
 
-        return Ok(ocorrencia);
+        var resposta = OcorrenciaMapper.ParaResposta(ocorrencia);
+
+        return Ok(resposta);
     }
 
     [HttpPost]
+    [Authorize(Roles = "PLANTONISTA")]
     public async Task<ActionResult<Ocorrencia>> Criar(
         [FromBody] CriarOcorrenciaDto dto)
+        
     {
-        Console.WriteLine(">>> ENTROU NO MÉTODO CRIAR <<<");
-
         var agora = DateTimeOffset.UtcNow;
+        var periodo = $"{agora:yyyy-MM}";
+        var filtroPeriodo = $"{periodo}-%";
 
-        var prefixo = $"{agora:yyyy-MM}";
+        // Inicia uma transação para proteger a geração do protocolo.
+        await using var transacao =
+            await _context.Database.BeginTransactionAsync();
 
-        var numerosDoMes = await _context.Ocorrencias
-            .Where(o => o.Numero.StartsWith(prefixo))
-            .Select(o => o.Numero)
-            .ToListAsync();
+        // Inicializa o contador com o maior protocolo já existente.
+        // Se o contador do mês já existir, ele permanece inalterado.
+        await _context.Database.ExecuteSqlInterpolatedAsync($"""
+            INSERT OR IGNORE INTO "SequenciasProtocolo"
+                ("Periodo", "UltimoNumero")
+            SELECT
+                {periodo},
+                COALESCE(
+                    MAX(CAST(SUBSTR("Numero", 9) AS INTEGER)),
+                    0
+                )
+            FROM "Ocorrencias"
+            WHERE "Numero" LIKE {filtroPeriodo};
+            """);
 
-        var maiorSequencial = numerosDoMes
-            .Select(numero =>
-            {
-                var partes = numero.Split('-');
+        // Reserva o próximo número dentro da transação.
+        await _context.Database.ExecuteSqlInterpolatedAsync($"""
+            UPDATE "SequenciasProtocolo"
+            SET "UltimoNumero" = "UltimoNumero" + 1
+            WHERE "Periodo" = {periodo};
+            """);
 
-                return int.TryParse(partes.Last(), out var sequencial)
-                    ? sequencial
-                    : 0;
-            })
-            .DefaultIfEmpty(0)
-            .Max();
-
-        var proximoSequencial = maiorSequencial + 1;
+        // Recupera o número reservado.
+        var proximoSequencial = await _context.SequenciasProtocolo
+            .AsNoTracking()
+            .Where(s => s.Periodo == periodo)
+            .Select(s => s.UltimoNumero)
+            .SingleAsync();
 
         var numeroOcorrencia =
-            $"{prefixo}-{proximoSequencial:D4}";
+            $"{periodo}-{proximoSequencial:D4}";
 
         var ocorrencia = new Ocorrencia
         {
             Numero = numeroOcorrencia,
             Status = "EM_ANDAMENTO",
-
+            Cep = dto.Endereco.Cep,
+            Complemento = dto.Endereco.Complemento,
+            PontoReferencia = dto.Endereco.PontoReferencia,
             Origem = dto.Origem,
             Natureza = dto.Natureza,
             Titulo = dto.Titulo,
             DescricaoInicial = dto.DescricaoInicial,
 
-            Logradouro = dto.Logradouro,
-            NumeroEndereco = dto.NumeroEndereco,
-            Bairro = dto.Bairro,
-            Cidade = dto.Cidade,
-            Uf = dto.Uf,
+            Gravidade = dto.Gravidade,
+            ViaturasIdsJson = JsonSerializer.Serialize(dto.ViaturasIds),
+            EquipeIdsJson = JsonSerializer.Serialize(dto.EquipeIds),
+
+            Logradouro = dto.Endereco.Logradouro,
+            NumeroEndereco = dto.Endereco.Numero ?? "",
+            Bairro = dto.Endereco.Bairro,
+            Cidade = dto.Endereco.Cidade,
+            Uf = dto.Endereco.Uf,
 
             Abertura = agora,
             CriadoEm = agora,
@@ -99,21 +189,38 @@ public class OcorrenciasController : ControllerBase
 
         _context.Ocorrencias.Add(ocorrencia);
 
+        // Registra a abertura no histórico
+        ocorrencia.Auditoria.Add(new RegistroAuditoria
+        {
+            Acao = "ABERTURA",
+            Descricao = "Ocorrência aberta no sistema.",
+            UsuarioMatricula = User.FindFirstValue(ClaimTypes.NameIdentifier)
+                ?? string.Empty,
+
+            UsuarioNome = User.FindFirstValue(ClaimTypes.Name)
+                ?? string.Empty,
+            RegistradoEm = agora
+        });
+
         await _context.SaveChangesAsync();
+        
+        await transacao.CommitAsync();
 
         return CreatedAtAction(
             nameof(ObterPorNumero),
             new { numero = ocorrencia.Numero },
-            ocorrencia
+            OcorrenciaMapper.ParaResposta(ocorrencia)
         );
     }
 
     [HttpPost("{numero}/marcadores")]
+    [Authorize(Roles = "PLANTONISTA")]
     public async Task<ActionResult<Ocorrencia>> RegistrarMarcador(
         string numero,
         [FromBody] RegistrarMarcadorDto dto)
     {
         var ocorrencia = await _context.Ocorrencias
+            .Include(o => o.Auditoria)
             .FirstOrDefaultAsync(o => o.Numero == numero);
 
         if (ocorrencia is null)
@@ -123,21 +230,60 @@ public class OcorrenciasController : ControllerBase
 
         var agora = DateTimeOffset.UtcNow;
 
-        switch (dto.Tipo)
+        switch (dto.Marcador)
         {
-            case "SAIDA_GARAGEM":
+            case "saidaGaragem":
+                if (ocorrencia.Status != "EM_ANDAMENTO" ||
+                    ocorrencia.SaidaGaragem != null)
+                {
+                    return Conflict(new
+                    {
+                        mensagem = "A saída já foi registrada ou a ocorrência não está em andamento."
+                    });
+                }
+
                 ocorrencia.SaidaGaragem = agora;
                 break;
 
-            case "CHEGADA_LOCAL":
+            case "chegadaLocal":
+                if (ocorrencia.Status != "EM_ANDAMENTO" ||
+                    ocorrencia.SaidaGaragem == null ||
+                    ocorrencia.ChegadaLocal != null)
+                {
+                    return Conflict(new
+                    {
+                        mensagem = "Não é possível registrar a chegada ao local."
+                    });
+                }
+
                 ocorrencia.ChegadaLocal = agora;
                 break;
 
-            case "REGRESSO":
+            case "regresso":
+                if (ocorrencia.Status != "EM_ANDAMENTO" ||
+                    ocorrencia.ChegadaLocal == null ||
+                    ocorrencia.Regresso != null)
+                {
+                    return Conflict(new
+                    {
+                        mensagem = "Não é possível registrar o regresso."
+                    });
+                }
+
                 ocorrencia.Regresso = agora;
                 break;
 
-            case "CHEGADA_QUARTEL":
+            case "chegadaQuartel":
+                if (ocorrencia.Status != "EM_ANDAMENTO" ||
+                    ocorrencia.Regresso == null ||
+                    ocorrencia.ChegadaQuartel != null)
+                {
+                    return Conflict(new
+                    {
+                        mensagem = "Não é possível registrar a chegada ao quartel."
+                    });
+                }
+
                 ocorrencia.ChegadaQuartel = agora;
                 ocorrencia.Status = "AGUARDANDO_RELATORIO";
                 break;
@@ -145,25 +291,39 @@ public class OcorrenciasController : ControllerBase
             default:
                 return BadRequest(new
                 {
-                    mensagem = "Tipo de marcador inválido."
+                    mensagem = "Marcador inválido."
                 });
         }
 
         ocorrencia.AtualizadoEm = agora;
 
+        ocorrencia.Auditoria.Add(new RegistroAuditoria
+        {
+            Acao = "MARCADOR_TEMPORAL",
+            Descricao = $"Marcador registrado: {dto.Marcador}",
+            UsuarioMatricula = User.FindFirstValue(ClaimTypes.NameIdentifier)
+                ?? string.Empty,
+
+            UsuarioNome = User.FindFirstValue(ClaimTypes.Name)
+                ?? string.Empty,
+            RegistradoEm = agora
+        });
+
         await _context.SaveChangesAsync();
 
-        return Ok(ocorrencia);
+        return Ok(OcorrenciaMapper.ParaResposta(ocorrencia));
     }
 
     private const int TamanhoMinimoRelato = 30;
 
     [HttpPost("{numero}/fechamento")]
+    [Authorize(Roles = "BOMBEIRO")]
     public async Task<ActionResult<Ocorrencia>> Fechar(
         string numero,
         [FromBody] FecharOcorrenciaDto dto)
-    {
+        {
         var ocorrencia = await _context.Ocorrencias
+            .Include(o => o.Auditoria)
             .FirstOrDefaultAsync(o => o.Numero == numero);
 
         if (ocorrencia is null)
@@ -196,6 +356,15 @@ public class OcorrenciasController : ControllerBase
 
         var agora = DateTimeOffset.UtcNow;
 
+        var matricula = User.FindFirstValue(ClaimTypes.NameIdentifier);
+        var nome = User.FindFirstValue(ClaimTypes.Name);
+
+        if (string.IsNullOrWhiteSpace(matricula) ||
+            string.IsNullOrWhiteSpace(nome))
+        {
+            return Unauthorized();
+        }
+
         ocorrencia.Status = "CONCLUIDA";
         ocorrencia.HouveVitimas = dto.HouveVitimas;
         ocorrencia.VitimasJson = JsonSerializer.Serialize(dto.Vitimas);
@@ -208,14 +377,23 @@ public class OcorrenciasController : ControllerBase
         ocorrencia.MateriaisUtilizadosJson = JsonSerializer.Serialize(dto.MateriaisUtilizados);
         ocorrencia.NenhumMaterialUtilizado = dto.NenhumMaterialUtilizado;
         ocorrencia.RelatoFinal = dto.RelatoFinal?.Trim();
-        ocorrencia.ResponsavelMatricula = dto.ResponsavelMatricula;
-        ocorrencia.ResponsavelNome = dto.ResponsavelNome;
+        ocorrencia.ResponsavelMatricula = matricula;
+        ocorrencia.ResponsavelNome = nome;
         ocorrencia.AssinadoEm = agora;
         ocorrencia.AtualizadoEm = agora;
 
+        ocorrencia.Auditoria.Add(new RegistroAuditoria
+        {
+            Acao = "FECHAMENTO",
+            Descricao = "Relatório final preenchido e ocorrência concluída.",
+            UsuarioMatricula = matricula,
+            UsuarioNome = nome,
+            RegistradoEm = agora
+        });
+
         await _context.SaveChangesAsync();
 
-        return Ok(ocorrencia);
+        return Ok(OcorrenciaMapper.ParaResposta(ocorrencia));
     }
 
     /// <summary>
@@ -300,15 +478,6 @@ public class OcorrenciasController : ControllerBase
             {
                 campo = "relatoFinal",
                 mensagem = $"O relato final deve ter ao menos {TamanhoMinimoRelato} caracteres.",
-            });
-        }
-
-        if (string.IsNullOrWhiteSpace(dto.ResponsavelMatricula))
-        {
-            erros.Add(new
-            {
-                campo = "responsavelMatricula",
-                mensagem = "O relato precisa ser assinado pelo bombeiro responsável.",
             });
         }
 

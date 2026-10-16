@@ -10,6 +10,20 @@
 !.yarn/releases
 !.yarn/versions
 
+# Arquivos gerados pelo .NET
+bin/
+obj/
+
+# Bancos locais e arquivos temporários do SQLite
+*.db
+*.db-shm
+*.db-wal
+
+# Configurações locais e segredos
+.env
+.env.local
+.env.*.local
+
 # testing
 /coverage
 

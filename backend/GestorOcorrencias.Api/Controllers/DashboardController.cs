@@ -3,10 +3,12 @@ using GestorOcorrencias.Api.Data;
 using GestorOcorrencias.Api.DTOs;
 using GestorOcorrencias.Api.Models;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.EntityFrameworkCore;
 
 namespace GestorOcorrencias.Api.Controllers;
 
+[Authorize]
 [ApiController]
 [Route("dashboard")]
 public class DashboardController : ControllerBase

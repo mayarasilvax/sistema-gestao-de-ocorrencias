@@ -16,17 +16,12 @@ public class CriarOcorrenciaDto
     public string DescricaoInicial { get; set; } = string.Empty;
 
     [Required]
-    public string Logradouro { get; set; } = string.Empty;
+    public EnderecoDto Endereco { get; set; } = new();
 
     [Required]
-    public string NumeroEndereco { get; set; } = string.Empty;
+    public string Gravidade { get; set; } = string.Empty;
 
-    [Required]
-    public string Bairro { get; set; } = string.Empty;
+    public List<string> ViaturasIds { get; set; } = new();
 
-    [Required]
-    public string Cidade { get; set; } = string.Empty;
-
-    [Required]
-    public string Uf { get; set; } = string.Empty;
+    public List<string> EquipeIds { get; set; } = new();
 }

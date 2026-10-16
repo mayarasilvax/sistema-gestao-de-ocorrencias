@@ -5,5 +5,5 @@ namespace GestorOcorrencias.Api.DTOs;
 public class RegistrarMarcadorDto
 {
     [Required]
-    public string Tipo { get; set; } = string.Empty;
+    public string Marcador { get; set; } = string.Empty;
 }

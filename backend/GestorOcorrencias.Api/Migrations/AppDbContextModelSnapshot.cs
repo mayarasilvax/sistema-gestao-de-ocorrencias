@@ -36,6 +36,9 @@ namespace GestorOcorrencias.Api.Migrations
                         .IsRequired()
                         .HasColumnType("TEXT");
 
+                    b.Property<string>("Cep")
+                        .HasColumnType("TEXT");
+
                     b.Property<DateTimeOffset?>("ChegadaLocal")
                         .HasColumnType("TEXT");
 
@@ -46,10 +49,24 @@ namespace GestorOcorrencias.Api.Migrations
                         .IsRequired()
                         .HasColumnType("TEXT");
 
+                    b.Property<string>("Complemento")
+                        .HasColumnType("TEXT");
+
                     b.Property<DateTimeOffset>("CriadoEm")
                         .HasColumnType("TEXT");
 
+                    b.Property<string>("CriadoPorMatricula")
+                        .HasColumnType("TEXT");
+
                     b.Property<string>("DescricaoInicial")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("EquipeIdsJson")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Gravidade")
                         .IsRequired()
                         .HasColumnType("TEXT");
 
@@ -97,6 +114,9 @@ namespace GestorOcorrencias.Api.Migrations
                         .IsRequired()
                         .HasColumnType("TEXT");
 
+                    b.Property<string>("PontoReferencia")
+                        .HasColumnType("TEXT");
+
                     b.Property<DateTimeOffset?>("Regresso")
                         .HasColumnType("TEXT");
 
@@ -112,6 +132,12 @@ namespace GestorOcorrencias.Api.Migrations
                     b.Property<DateTimeOffset?>("SaidaGaragem")
                         .HasColumnType("TEXT");
 
+                    b.Property<string>("SolicitanteNome")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("SolicitanteTelefone")
+                        .HasColumnType("TEXT");
+
                     b.Property<string>("Status")
                         .IsRequired()
                         .HasColumnType("TEXT");
@@ -124,6 +150,10 @@ namespace GestorOcorrencias.Api.Migrations
                         .IsRequired()
                         .HasColumnType("TEXT");
 
+                    b.Property<string>("ViaturasIdsJson")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
                     b.Property<string>("VitimasJson")
                         .HasColumnType("TEXT");
 
@@ -133,6 +163,114 @@ namespace GestorOcorrencias.Api.Migrations
                         .IsUnique();
 
                     b.ToTable("Ocorrencias");
+                });
+
+            modelBuilder.Entity("GestorOcorrencias.Api.Models.RegistroAuditoria", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("Acao")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Descricao")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.Property<int>("OcorrenciaId")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<DateTimeOffset>("RegistradoEm")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("UsuarioMatricula")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("UsuarioNome")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("OcorrenciaId");
+
+                    b.ToTable("RegistrosAuditoria");
+                });
+
+            modelBuilder.Entity("GestorOcorrencias.Api.Models.SequenciaProtocolo", b =>
+                {
+                    b.Property<string>("Periodo")
+                        .HasColumnType("TEXT");
+
+                    b.Property<int>("UltimoNumero")
+                        .HasColumnType("INTEGER");
+
+                    b.HasKey("Periodo");
+
+                    b.ToTable("SequenciasProtocolo");
+                });
+
+            modelBuilder.Entity("GestorOcorrencias.Api.Models.Usuario", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("INTEGER");
+
+                    b.Property<bool>("Ativo")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<DateTimeOffset>("CriadoEm")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Matricula")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Nome")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Papel")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Patente")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Quartel")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("SenhaHash")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("Matricula")
+                        .IsUnique();
+
+                    b.ToTable("Usuarios");
+                });
+
+            modelBuilder.Entity("GestorOcorrencias.Api.Models.RegistroAuditoria", b =>
+                {
+                    b.HasOne("GestorOcorrencias.Api.Models.Ocorrencia", "Ocorrencia")
+                        .WithMany("Auditoria")
+                        .HasForeignKey("OcorrenciaId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("Ocorrencia");
+                });
+
+            modelBuilder.Entity("GestorOcorrencias.Api.Models.Ocorrencia", b =>
+                {
+                    b.Navigation("Auditoria");
                 });
 #pragma warning restore 612, 618
         }
