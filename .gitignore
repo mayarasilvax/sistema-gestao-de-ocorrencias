@@ -1,7 +1,5 @@
-# See https://help.github.com/articles/ignoring-files/ for more about ignoring files.
-
-# dependencies
-/node_modules
+# Dependências
+/node_modules/
 /.pnp
 .pnp.*
 .yarn/*
@@ -10,63 +8,59 @@
 !.yarn/releases
 !.yarn/versions
 
-# Arquivos gerados pelo .NET
-bin/
-obj/
+# Artefatos de publicação e pacotes gerados
+publish/
+**/publish/
+api.zip
+*.PublishSettings
+*.pubxml.user
+*.pfx
+*.p12
+frontend-gestor-azure-*.zip
+api-gestor-atualizada-*.zip
 
-# Bancos locais e arquivos temporários do SQLite
+# Saídas de compilação .NET
+**/bin/
+**/obj/
+
+# Bancos locais e temporários SQLite
 *.db
 *.db-shm
 *.db-wal
 
 # Configurações locais e segredos
 .env
-.env.local
-.env.*.local
-
-# testing
-/coverage
-
-# next.js
-/.next/
-/out/
-
-# production
-/build
-
-# misc
-.DS_Store
+.env.*
+!.env.example
 *.pem
 
-# debug
+# Testes e relatórios gerados
+/coverage/
+TestResults/
+playwright-report/
+test-results/
+
+# Next.js e aplicações web geradas
+/.next/
+/out/
+/build/
+
+# Arquivos do sistema e logs
+.DS_Store
 npm-debug.log*
 yarn-debug.log*
 yarn-error.log*
 .pnpm-debug.log*
 
-# env files (can opt-in for committing if needed)
-.env*
+# Vercel
+.vercel/
 
-# vercel
-.vercel
-
-# typescript
+# TypeScript gerado
 *.tsbuildinfo
 next-env.d.ts
 
-# arquivos de instrucao para agentes de IA (AGENTS.md e regerado por `next dev`)
-AGENTS.md
-
-# Claude Code
+# Configurações locais de ferramentas de IA
 .claude/
 CLAUDE.md
 .mcp.json
 .claude.json
-
-# permitir o exemplo de env no repo
-!.env.example
-
-# documentação e scripts do banco (ficam só na máquina local)
-/docs/
-/db/
-*.db
