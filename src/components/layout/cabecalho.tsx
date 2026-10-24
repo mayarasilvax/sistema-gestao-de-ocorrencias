@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { usePermissao } from "@/components/sessao/guardar-papel";
 import { usePathname, useRouter } from "next/navigation";
 import { LogOut, UserRound } from "lucide-react";
 import { cn } from "@/lib/utils";
@@ -26,6 +27,7 @@ function estaAtivo(pathname: string, href: string): boolean {
 }
 
 export function Cabecalho() {
+  const podeAbrir = usePermissao("PLANTONISTA");
   const pathname = usePathname();
   const router = useRouter();
   const { usuario, sair } = useSessao();
@@ -38,13 +40,13 @@ export function Cabecalho() {
   return (
     <header className="bg-primary text-primary-foreground">
       <div className="mx-auto flex w-full max-w-6xl flex-wrap items-center gap-4 px-4 py-4 sm:px-6">
-        <Link href="/" className="flex min-w-0 items-center gap-3">
+        <Link href="/" className="flex min-w-0 flex-col items-start gap-3 sm:flex-row sm:items-center">
           <LogoBombeiros className="h-9 w-auto shrink-0" />
           <span className="min-w-0">
-            <span className="block truncate text-lg font-bold tracking-tight sm:text-xl">
+            <span className="block break-words text-lg font-bold tracking-tight sm:text-xl">
               CORPO DE BOMBEIROS
             </span>
-            <span className="block truncate text-[11px] text-primary-foreground/80 sm:text-xs">
+            <span className="block break-words text-[11px] text-primary-foreground/80 sm:text-xs">
               Sistema Integrado de Registro e Consulta de Ocorrências
             </span>
           </span>
@@ -57,7 +59,7 @@ export function Cabecalho() {
                 <UserRound className="size-3.5" aria-hidden />
                 {usuario.nome}
               </span>
-              <span className="tabular">Matrícula {usuario.matricula}</span>
+              <span className="tabular">Matrícula {usuario.matricula}{usuario.papel ? ` · ${usuario.papel === "PLANTONISTA" ? "Plantonista" : "Bombeiro"}` : ""}</span>
             </span>
             <Button
               type="button"
@@ -78,16 +80,16 @@ export function Cabecalho() {
           aria-label="Navegação principal"
           className="border-t border-white/15 bg-brand-escuro"
         >
-          <ul className="mx-auto flex w-full max-w-6xl gap-1 overflow-x-auto px-2 sm:px-4">
-            {ITENS.map((item) => {
+          <ul className="mx-auto flex w-full max-w-6xl flex-wrap gap-1 px-2 sm:px-4">
+            {ITENS.filter((item) => item.href !== "/ocorrencias/nova" || podeAbrir).map((item) => {
               const ativo = estaAtivo(pathname, item.href);
               return (
-                <li key={item.href}>
+                <li key={item.href} className="min-w-0">
                   <Link
                     href={item.href}
                     aria-current={ativo ? "page" : undefined}
                     className={cn(
-                      "block whitespace-nowrap border-b-[3px] px-3 py-2.5 text-sm font-medium transition-colors sm:px-4",
+                      "block whitespace-normal break-words border-b-[3px] px-3 py-2.5 text-sm font-medium transition-colors sm:px-4",
                       ativo
                         ? "border-white text-white"
                         : "border-transparent text-primary-foreground/75 hover:border-white/40 hover:text-white",

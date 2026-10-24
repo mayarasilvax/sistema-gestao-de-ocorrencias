@@ -84,3 +84,39 @@ export function inscreverSessao(ouvinte: () => void): () => void {
 export function sessaoNoServidor(): Sessao | null {
   return null;
 }
+
+/** Guarda somente o destino e a matrícula para retorno após reautenticação. */
+export function expirarSessao(): void {
+  const atual = lerSessao();
+  try {
+    if (atual && window.location.pathname !== "/login")
+      sessionStorage.setItem(
+        "cbm:retomar",
+        JSON.stringify({
+          matricula: atual.usuario.matricula,
+          destino: window.location.pathname + window.location.search,
+        }),
+      );
+  } catch {
+    /* Reautenticação continua disponível sem armazenamento. */
+  }
+  limparSessao();
+}
+export function destinoAposLogin(matricula: string): string {
+  try {
+    const bruto = sessionStorage.getItem("cbm:retomar");
+    sessionStorage.removeItem("cbm:retomar");
+    const retorno = bruto ? JSON.parse(bruto) : null;
+    if (
+      retorno?.matricula === matricula &&
+      typeof retorno.destino === "string" &&
+      /^\/(?!\/)/.test(retorno.destino) &&
+      !retorno.destino.includes(String.fromCharCode(92)) &&
+      !retorno.destino.startsWith("/login")
+    )
+      return retorno.destino;
+  } catch {
+    /* Destino padrão em caso de JSON inválido. */
+  }
+  return "/";
+}

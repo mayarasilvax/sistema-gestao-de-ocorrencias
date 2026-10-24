@@ -1,5 +1,7 @@
 "use client";
 
+import { TabelaDados } from "./tabela-dados";
+
 import {
   Bar,
   BarChart,
@@ -42,10 +44,12 @@ function Dica({ active, payload }: PropsDica) {
 
 export function GraficoBarras({
   dados,
+  titulo = "Distribuição de ocorrências",
   alturaPorItem = 34,
   larguraRotulo = 150,
 }: {
   dados: ContagemRotulada[];
+  titulo?: string;
   alturaPorItem?: number;
   larguraRotulo?: number;
 }) {
@@ -60,9 +64,10 @@ export function GraficoBarras({
   const maximo = Math.max(...dados.map((d) => d.total));
 
   return (
-    <div style={{ height: dados.length * alturaPorItem + 28 }}>
+    <>
+    <div aria-hidden="true" style={{ height: dados.length * alturaPorItem + 28 }}>
       <ResponsiveContainer width="100%" height="100%">
-        <BarChart
+        <BarChart accessibilityLayer={false}
           data={dados}
           layout="vertical"
           margin={{ top: 4, right: 40, bottom: 4, left: 0 }}
@@ -110,5 +115,7 @@ export function GraficoBarras({
         </BarChart>
       </ResponsiveContainer>
     </div>
+      <TabelaDados titulo={titulo} colunas={["Categoria", "Ocorrências"]} linhas={dados.map(d => [d.label, d.total])} />
+    </>
   );
 }

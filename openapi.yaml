@@ -9,10 +9,9 @@ info:
     - Datas em ISO-8601 **com fuso**: UTC com `Z` ou com offset (`-03:00`). O
       front aceita os dois e converte para o horário de Brasília na exibição.
       Nunca sem fuso.
-    - Toda rota que escreve exige `Authorization: Bearer <token>`. As leituras
-      aceitam o token mas não o exigem. O front envia o token em **todas** as
-      chamadas quando há sessão, então exigir também nas leituras não quebra
-      nada.
+    - A API ASP.NET Core exige JWT para leituras e escritas de ocorrências e dashboard.
+      Abertura e marcadores exigem PLANTONISTA; fechamento exige BOMBEIRO.
+      As rotas /api do Next.js são apenas a demonstração simulada.
 
     ## Como o front trata erros
 
@@ -21,7 +20,7 @@ info:
     precisa ser uma frase em português, pensada para quem está no plantão.
 
     `erro.codigo` e `erro.campos` não são lidos pelas telas hoje, mas fazem
-    parte do contrato. Um 401 não leva o usuário de volta ao login.
+    parte do contrato. Um 401 nas operações autenticadas encerra a sessão da interface.
 
     Todo endpoint que responde com sucesso devolve um corpo JSON, inclusive os
     POSTs. O front sempre lê o corpo, então um `204 No Content` quebraria a tela.
@@ -533,7 +532,8 @@ components:
           type: string
           minLength: 2
           maxLength: 2
-          description: O formulário envia em maiúsculas.
+          pattern: "^([Aa][CcLlMmPp]|[Bb][Aa]|[Cc][Ee]|[Dd][Ff]|[Ee][Ss]|[Gg][Oo]|[Mm][AaGgSsTt]|[Pp][AaBbEeIiRr]|[Rr][JjNnOoRrSs]|[Ss][CcEePp]|[Tt][Oo])$"
+          description: UF brasileira válida. O formulário oferece as 27 opções e envia em maiúsculas; a API também aceita minúsculas.
         pontoReferencia: { type: string }
 
     Solicitante:
@@ -609,6 +609,14 @@ components:
         sexo:
           type: string
           enum: [M, F, NAO_INFORMADO]
+        cpf:
+          type: string
+          maxLength: 14
+          description: Opcional. Aceita CPF com ou sem pontuação; valida os dígitos verificadores, sem comprovar identidade.
+        rg:
+          type: string
+          maxLength: 30
+          description: Documento opcional em texto, preservando letras e pontuação.
         estado: { $ref: '#/components/schemas/EstadoVitima' }
         hospitalDestino:
           type: string
@@ -657,8 +665,6 @@ components:
         - hospitaisDestino
         - houveApoioExterno
         - orgaosApoio
-        - materiaisUtilizados
-        - nenhumMaterialUtilizado
         - relatoFinal
         - responsavelMatricula
         - responsavelNome
@@ -685,27 +691,27 @@ components:
         hospitaisDestino:
           type: array
           description: |
-            **Nomes**, não ids, escolhidos da lista de `GET /catalogos` (hoje embutida no
-            front, com os mesmos nomes da carga inicial do banco). A API resolve nome → id.
-          items: { type: string }
+            Nomes selecionados do catálogo ou preenchidos livremente no formulário.
+            Persistidos como texto na lista geral da ocorrência, sem vínculo por vítima.
+          items: { type: string, minLength: 1, maxLength: 200 }
         houveApoioExterno:
           type: boolean
           description: Com `true`, `orgaosApoio` precisa ter ao menos um órgão.
         orgaosApoio:
           type: array
           description: |
-            **Nomes**, não ids, escolhidos da lista de `GET /catalogos` (hoje embutida no
-            front, com os mesmos nomes da carga inicial do banco). A API resolve nome → id.
-          items: { type: string }
+            Nome do órgão, opcionalmente seguido de " — descrição" (exemplo de descrição: viatura).
+            Persistido como texto para manter compatibilidade com o histórico.
+          items: { type: string, minLength: 1, maxLength: 400 }
         materiaisUtilizados:
           type: array
+          deprecated: true
+          description: Campo legado opcional. Não é solicitado pelo formulário atual; valores existentes podem permanecer em registros antigos.
           items: { $ref: '#/components/schemas/MaterialUtilizado' }
         nenhumMaterialUtilizado:
           type: boolean
-          description: |
-            Declaração explícita de que nada foi gasto. Existe para que uma
-            lista vazia por esquecimento não passe pela validação. Exclusivo
-            com `materiaisUtilizados` — nunca os dois, nunca nenhum.
+          deprecated: true
+          description: Campo legado opcional. Não é solicitado pelo formulário atual.
         relatoFinal:
           type: string
           minLength: 30
@@ -808,8 +814,9 @@ components:
 
     UsuarioSessao:
       type: object
-      required: [matricula, nome, patente, quartel]
+      required: [matricula, nome, patente, quartel, papel]
       properties:
+        papel: { type: string, enum: [PLANTONISTA, BOMBEIRO] }
         matricula: { type: string }
         nome: { type: string }
         patente: { type: string }
@@ -826,8 +833,7 @@ components:
         identificador:
           type: string
           description: |
-            Matrícula **ou** CPF, com ou sem pontuação: removam o que não é dígito
-            antes de comparar. A tela de login pede "Matrícula ou CPF".
+            Matrícula do usuário ativo cadastrado no banco.
           examples: ['101234']
         senha:
           type: string

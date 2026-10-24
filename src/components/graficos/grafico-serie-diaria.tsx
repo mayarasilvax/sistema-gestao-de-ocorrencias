@@ -1,5 +1,7 @@
 "use client";
 
+import { TabelaDados } from "./tabela-dados";
+
 import {
   CartesianGrid,
   Line,
@@ -49,14 +51,15 @@ function Dica({ active, label, payload }: PropsDica) {
 
 export function GraficoSerieDiaria({ dados }: { dados: SerieDiaria[] }) {
   return (
+    <>
     <div>
       <LegendaGrafico
         className="mb-4"
         itens={SERIES.map((s) => ({ cor: s.cor, rotulo: s.rotulo }))}
       />
-      <div className="h-60">
+      <div aria-hidden="true" className="h-60">
         <ResponsiveContainer width="100%" height="100%">
-          <LineChart
+          <LineChart accessibilityLayer={false}
             data={dados}
             margin={{ top: 8, right: 12, bottom: 0, left: -20 }}
           >
@@ -109,5 +112,7 @@ export function GraficoSerieDiaria({ dados }: { dados: SerieDiaria[] }) {
         </ResponsiveContainer>
       </div>
     </div>
+      <TabelaDados titulo="Ocorrências por dia" colunas={["Data", "Abertas", "Concluídas"]} linhas={dados.map(d => [new Date(d.data + "T12:00:00").toLocaleDateString("pt-BR"), d.abertas, d.concluidas])} />
+    </>
   );
 }

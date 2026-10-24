@@ -1,3 +1,6 @@
+"use client";
+
+import { useId } from "react";
 import { cn } from "@/lib/utils";
 
 /**
@@ -17,12 +20,13 @@ export function CartaoSecao({
   children: React.ReactNode;
   className?: string;
 }) {
+  const tituloId = useId();
   return (
-    <section className={cn("cartao-secao p-5 sm:p-6", className)}>
+    <section aria-labelledby={titulo ? tituloId : undefined} className={cn("cartao-secao p-5 sm:p-6", className)}>
       {titulo ? (
         <header className="titulo-secao mb-5 flex flex-wrap items-center justify-between gap-3">
           <div className="min-w-0">
-            <h2 className="truncate">{titulo}</h2>
+            <h2 id={tituloId} className="break-words">{titulo}</h2>
             {descricao ? (
               <p className="mt-1 text-sm font-normal text-muted-foreground">
                 {descricao}

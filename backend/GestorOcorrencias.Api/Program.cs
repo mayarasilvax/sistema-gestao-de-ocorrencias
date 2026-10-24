@@ -3,6 +3,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.AspNetCore.Mvc;
 using System.Text;
 using GestorOcorrencias.Api.Models;
+using GestorOcorrencias.Api.Services;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.IdentityModel.Tokens;
@@ -10,40 +11,59 @@ using Microsoft.IdentityModel.Tokens;
 
 var builder = WebApplication.CreateBuilder(args);
 
+// Seleciona o provedor do banco conforme a configuração do ambiente.
+// Desenvolvimento: SQLite
+// Produção: PostgreSQL
+
+var databaseProvider =
+    builder.Configuration["Database:Provider"] ?? "Sqlite";
+
+var connectionString =
+    builder.Configuration.GetConnectionString("DefaultConnection")
+    ?? throw new InvalidOperationException(
+        "A string de conexão DefaultConnection não foi configurada."
+    );
+
 builder.Services.AddDbContext<AppDbContext>(options =>
-    options.UseSqlite(
-        builder.Configuration.GetConnectionString("DefaultConnection")
-    )
-);
+{
+    switch (databaseProvider.ToLowerInvariant())
+    {
+        case "sqlite":
+            options.UseSqlite(connectionString);
+            break;
+
+        case "postgresql":
+            options.UseNpgsql(connectionString);
+            break;
+
+        default:
+            throw new InvalidOperationException(
+                $"Provedor de banco não suportado: {databaseProvider}"
+            );
+    }
+});
 
 builder.Services
-    .AddControllers()
+    .AddControllers(options => options.Filters.Add<ApiErrorFilter>())
     .ConfigureApiBehaviorOptions(options =>
     {
         options.InvalidModelStateResponseFactory = context =>
         {
-            Console.WriteLine(">>> MODEL STATE INVÁLIDO <<<");
-
-            foreach (var erro in context.ModelState)
+            return new BadRequestObjectResult(new
             {
-                Console.WriteLine($"Campo: {erro.Key}");
-
-                foreach (var mensagem in erro.Value.Errors)
+                erro = new
                 {
-                    Console.WriteLine(
-                        $"Erro: {mensagem.ErrorMessage}"
-                    );
-
-                    if (mensagem.Exception is not null)
-                    {
-                        Console.WriteLine(
-                            $"Exceção: {mensagem.Exception.Message}"
-                        );
-                    }
+                    codigo = "DADOS_INVALIDOS",
+                    mensagem = "Confira os campos informados.",
+                    campos = context.ModelState
+                        .Where(campo => campo.Value?.Errors.Count > 0)
+                        .SelectMany(campo => campo.Value!.Errors.Select(_ => new
+                        {
+                            campo = campo.Key,
+                            mensagem = "Valor ausente ou inválido."
+                        }))
                 }
-            }
-
-            return new BadRequestObjectResult(context.ModelState);
+            });
         };
     });
 
@@ -53,7 +73,9 @@ builder.Services.AddCors(options =>
 {
     options.AddPolicy("FrontendLocal", policy =>
     {
-        policy.WithOrigins("http://localhost:3000")
+        var origens = builder.Configuration.GetSection("Cors:AllowedOrigins").Get<string[]>()
+            ?? ["http://localhost:3000"];
+        policy.WithOrigins(origens)
               .AllowAnyHeader()
               .AllowAnyMethod();
     });
@@ -102,6 +124,35 @@ builder.Services.AddAuthorization();
 
 var app = builder.Build();
 
+// Respostas públicas não expõem detalhes internos da conexão ou da exceção.
+app.UseExceptionHandler(handler => handler.Run(async context =>
+{
+    context.Response.StatusCode = 500;
+    await context.Response.WriteAsJsonAsync(new
+    {
+        erro = new { codigo = "ERRO_INTERNO", mensagem = "Não foi possível concluir a operação. Tente novamente." }
+    });
+}));
+app.UseStatusCodePages(async status =>
+{
+    var response = status.HttpContext.Response;
+    var codigo = response.StatusCode switch
+    {
+        401 => "NAO_AUTENTICADO",
+        403 => "ACESSO_NEGADO",
+        404 => "NAO_ENCONTRADO",
+        _ => "DADOS_INVALIDOS"
+    };
+    var mensagem = response.StatusCode switch
+    {
+        401 => "Sessão inválida ou expirada. Faça login novamente.",
+        403 => "Seu perfil não tem permissão para esta operação.",
+        404 => "Recurso não encontrado.",
+        _ => "Não foi possível concluir a operação."
+    };
+    await response.WriteAsJsonAsync(new { erro = new { codigo, mensagem } });
+});
+
 // Cria usuários fictícios apenas no ambiente de desenvolvimento
 if (app.Environment.IsDevelopment())
 {
@@ -127,6 +178,20 @@ app.UseAuthentication();
 
 app.UseAuthorization();
 
+app.MapGet("/health/live", () => Results.Ok(new { status = "ativo" }));
+app.MapGet("/health/ready", async (AppDbContext db) =>
+{
+    try
+    {
+        return await db.Database.CanConnectAsync()
+            ? Results.Ok(new { status = "pronto" })
+            : Results.Json(new { status = "banco_indisponivel" }, statusCode: 503);
+    }
+    catch
+    {
+        return Results.Json(new { status = "banco_indisponivel" }, statusCode: 503);
+    }
+});
 app.MapControllers();
 
 app.Run();

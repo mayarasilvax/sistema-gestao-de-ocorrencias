@@ -1,27 +1,21 @@
 import Link from "next/link";
-import { Button } from "@/components/ui/button";
+import type { ComponentProps } from "react";
+import type { VariantProps } from "class-variance-authority";
+import { buttonVariants } from "@/components/ui/button";
+import { cn } from "@/lib/utils";
 
-/**
- * Botão que navega — com a aparência de botão e a semântica de link.
- *
- * O `Button` do Base UI assume `<button>` nativo por padrão. Ao renderizar um
- * `<Link>` (que vira `<a>`), é preciso desligar `nativeButton`, senão a
- * semântica nativa de botão é mantida sobre um elemento que não é um, o que
- * atrapalha formulários e leitores de tela.
- *
- * Concentrar esse pareamento aqui evita repetir a configuração — e esquecê-la —
- * em cada ponto de navegação.
- */
+/** Navegação com aparência de botão e semântica nativa de link. */
 export function BotaoLink({
-  href,
-  children,
+  variant,
+  size,
+  className,
   ...props
-}: Omit<React.ComponentProps<typeof Button>, "render" | "nativeButton"> & {
-  href: React.ComponentProps<typeof Link>["href"];
-}) {
+}: ComponentProps<typeof Link> & VariantProps<typeof buttonVariants>) {
   return (
-    <Button nativeButton={false} render={<Link href={href} />} {...props}>
-      {children}
-    </Button>
+    <Link
+      data-slot="button"
+      className={cn(buttonVariants({ variant, size }), className)}
+      {...props}
+    />
   );
 }

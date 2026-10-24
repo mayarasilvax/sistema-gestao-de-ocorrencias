@@ -98,7 +98,7 @@ export function PainelIndicadores() {
   return (
     <div className="space-y-6">
       <div>
-        <h1 className="text-2xl font-bold tracking-tight text-foreground">
+        <h1 tabIndex={-1} className="text-2xl font-bold tracking-tight text-foreground">
           Dashboard operacional
         </h1>
         <p className="mt-1 text-sm text-muted-foreground">
@@ -147,7 +147,7 @@ export function PainelIndicadores() {
           {carregando || !dados ? (
             <Skeleton className="h-52 rounded-md" />
           ) : (
-            <GraficoBarras dados={dados.porOrigem} larguraRotulo={120} />
+            <GraficoBarras titulo="Origem do chamado" dados={dados.porOrigem} larguraRotulo={120} />
           )}
         </CartaoSecao>
       </div>
@@ -160,7 +160,7 @@ export function PainelIndicadores() {
           {carregando || !dados ? (
             <Skeleton className="h-80 rounded-md" />
           ) : (
-            <GraficoBarras dados={dados.porNatureza} larguraRotulo={170} />
+            <GraficoBarras titulo="Ocorrências por natureza" dados={dados.porNatureza} larguraRotulo={170} />
           )}
         </CartaoSecao>
 
@@ -171,7 +171,7 @@ export function PainelIndicadores() {
           {carregando || !dados ? (
             <Skeleton className="h-80 rounded-md" />
           ) : (
-            <GraficoBarras dados={dados.porBairro} larguraRotulo={130} />
+            <GraficoBarras titulo="Bairros com mais ocorrências" dados={dados.porBairro} larguraRotulo={130} />
           )}
         </CartaoSecao>
       </div>

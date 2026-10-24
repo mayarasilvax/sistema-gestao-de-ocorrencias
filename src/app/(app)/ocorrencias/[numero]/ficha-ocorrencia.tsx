@@ -10,6 +10,7 @@ import {
   Truck,
   Users,
 } from "lucide-react";
+import { usePermissao } from "@/components/sessao/guardar-papel";
 import { Button } from "@/components/ui/button";
 import { BotaoLink } from "@/components/comuns/botao-link";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -39,6 +40,7 @@ import {
 } from "@/components/comuns/formatadores";
 
 export function FichaOcorrencia({ numero }: { numero: string }) {
+  const podeFechar = usePermissao("BOMBEIRO");
   const recurso = useRecurso(() => api.obterOcorrencia(numero), [numero]);
   const ocorrencia = recurso.dados;
 
@@ -91,7 +93,7 @@ export function FichaOcorrencia({ numero }: { numero: string }) {
             <Printer className="size-4" aria-hidden />
             Gerar PDF / certidão
           </Button>
-          {ocorrencia.status === "AGUARDANDO_RELATORIO" ? (
+          {ocorrencia.status === "AGUARDANDO_RELATORIO" && podeFechar ? (
             <BotaoLink
               size="sm"
               href={`/ocorrencias/${ocorrencia.numero}/fechamento`}
@@ -109,7 +111,7 @@ export function FichaOcorrencia({ numero }: { numero: string }) {
             <p className="tabular text-sm font-bold text-primary">
               {ocorrencia.numero}
             </p>
-            <h1 className="mt-1 text-2xl font-bold tracking-tight text-foreground">
+            <h1 tabIndex={-1} className="mt-1 text-2xl font-bold tracking-tight text-foreground">
               {ocorrencia.titulo}
             </h1>
             <p className="mt-1 text-sm text-muted-foreground">
@@ -215,7 +217,7 @@ export function FichaOcorrencia({ numero }: { numero: string }) {
                 ? "Ele é liberado quando a guarnição regressa ao quartel."
                 : "Preencha os campos obrigatórios para concluir a ficha."}
             </p>
-            {ocorrencia.status === "AGUARDANDO_RELATORIO" ? (
+            {ocorrencia.status === "AGUARDANDO_RELATORIO" && podeFechar ? (
               <BotaoLink
                 size="sm"
                 className="no-print"
@@ -260,6 +262,8 @@ export function FichaOcorrencia({ numero }: { numero: string }) {
               <li key={vitima.id}>
                 {vitima.nome ?? "Não identificada"} ·{" "}
                 {ESTADO_VITIMA_LABEL[vitima.estado]}
+                {vitima.cpf ? ` · CPF: ${vitima.cpf}` : ""}
+                {vitima.rg ? ` · RG: ${vitima.rg}` : ""}
                 {vitima.hospitalDestino ? ` · ${vitima.hospitalDestino}` : ""}
               </li>
             ))}

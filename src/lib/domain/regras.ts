@@ -14,6 +14,7 @@ import type {
  */
 
 export interface ErroValidacao {
+  alvo?: string;
   campo: string;
   mensagem: string;
 }
@@ -85,8 +86,8 @@ export function podeRegistrarMarcador(
   if (ocorrencia.marcadores[marcador]) return false;
 
   const indice = ORDEM_MARCADORES.indexOf(marcador);
-  return ORDEM_MARCADORES.slice(0, indice).every(
-    (anterior) => Boolean(ocorrencia.marcadores[anterior]),
+  return ORDEM_MARCADORES.slice(0, indice).every((anterior) =>
+    Boolean(ocorrencia.marcadores[anterior]),
   );
 }
 
@@ -94,9 +95,7 @@ export function podeRegistrarMarcador(
 export function proximoMarcadorPendente(
   ocorrencia: Ocorrencia,
 ): MarcadorTemporal | null {
-  return (
-    ORDEM_MARCADORES.find((m) => !ocorrencia.marcadores[m]) ?? null
-  );
+  return ORDEM_MARCADORES.find((m) => !ocorrencia.marcadores[m]) ?? null;
 }
 
 /* -------------------------------------------------------------------------- */
@@ -108,8 +107,20 @@ const TAMANHO_MINIMO_RELATO = 30;
 /**
  * Trava do botão "Concluir": bloqueia o fechamento enquanto faltarem os dados
  * obrigatórios de vítimas, óbito, encaminhamento hospitalar, apoio de outros
- * órgãos, materiais gastos ou o relato assinado.
+ * órgãos ou o relato assinado.
  */
+export function cpfValido(valor?: string): boolean {
+  const cpf = valor?.replace(/[.\-]/g, "").trim();
+  if (!cpf) return true;
+  if (!/^\d{11}$/.test(cpf) || /^(\d)\1{10}$/.test(cpf)) return false;
+  for (let n = 9; n <= 10; n++) {
+    let soma = 0;
+    for (let i = 0; i < n; i++) soma += Number(cpf[i]) * (n + 1 - i);
+    if (((soma * 10) % 11) % 10 !== Number(cpf[n])) return false;
+  }
+  return true;
+}
+
 export function validarFechamento(
   aph: Partial<AtendimentoAPH> | undefined,
 ): ResultadoValidacao {
@@ -118,10 +129,31 @@ export function validarFechamento(
   if (!aph) {
     return {
       valido: false,
-      erros: [{ campo: "aph", mensagem: "O preenchimento final é obrigatório." }],
+      erros: [
+        { campo: "aph", mensagem: "O preenchimento final é obrigatório." },
+      ],
     };
   }
 
+  for (const [indice, vitima] of (aph.vitimas ?? []).entries()) {
+    if (
+      vitima.idade !== undefined &&
+      (!Number.isInteger(vitima.idade) ||
+        vitima.idade < 0 ||
+        vitima.idade > 130)
+    )
+      erros.push({
+        campo: "idade",
+        alvo: `idade-${vitima.id}`,
+        mensagem: `Vítima ${indice + 1}: informe uma idade inteira entre 0 e 130 anos ou deixe em branco.`,
+      });
+    if (!cpfValido(vitima.cpf))
+      erros.push({
+        campo: "vitimas",
+        alvo: `cpf-${vitima.id}`,
+        mensagem: `Vítima ${indice + 1}: informe um CPF válido ou deixe em branco.`,
+      });
+  }
   if (typeof aph.houveVitimas !== "boolean") {
     erros.push({
       campo: "houveVitimas",
@@ -164,28 +196,13 @@ export function validarFechamento(
   if (typeof aph.houveApoioExterno !== "boolean") {
     erros.push({
       campo: "houveApoioExterno",
-      mensagem: "Informe se houve apoio da Polícia Militar ou de outros órgãos.",
+      mensagem:
+        "Informe se houve apoio da Polícia Militar ou de outros órgãos.",
     });
   } else if (aph.houveApoioExterno && (aph.orgaosApoio?.length ?? 0) === 0) {
     erros.push({
       campo: "orgaosApoio",
       mensagem: "Selecione ao menos um órgão de apoio.",
-    });
-  }
-
-  const temMateriais = (aph.materiaisUtilizados?.length ?? 0) > 0;
-  if (!temMateriais && !aph.nenhumMaterialUtilizado) {
-    erros.push({
-      campo: "materiaisUtilizados",
-      mensagem:
-        "Relacione os materiais gastos ou marque que nenhum foi utilizado.",
-    });
-  }
-  if (temMateriais && aph.nenhumMaterialUtilizado) {
-    erros.push({
-      campo: "materiaisUtilizados",
-      mensagem:
-        "Não é possível declarar materiais e marcar que nenhum foi utilizado.",
     });
   }
 

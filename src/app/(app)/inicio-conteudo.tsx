@@ -62,7 +62,7 @@ export function ConteudoInicio() {
   return (
     <div className="space-y-6">
       <div>
-        <h1 className="text-2xl font-bold tracking-tight text-foreground">
+        <h1 tabIndex={-1} className="text-2xl font-bold tracking-tight text-foreground">
           Bom plantão, {usuario?.patente} {usuario?.nome.split(" ").slice(-1)}
         </h1>
         <p className="mt-1 text-sm text-muted-foreground">

@@ -2,229 +2,287 @@
 
 import { useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
+import { z } from "zod";
 import { toast } from "sonner";
-import {
-  AlertTriangle,
-  ArrowLeft,
-  CheckCircle2,
-  Loader2,
-  Plus,
-  Trash2,
-} from "lucide-react";
+import { ArrowLeft, CheckCircle2, Loader2, Plus, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { BotaoLink } from "@/components/comuns/botao-link";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
-import { Checkbox } from "@/components/ui/checkbox";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { CartaoSecao } from "@/components/comuns/cartao-secao";
 import { useRecurso } from "@/lib/hooks/use-recurso";
+import { useRascunho } from "@/lib/hooks/use-rascunho";
 import { api } from "@/lib/api/client";
 import { ErroApi } from "@/lib/api/contratos";
-import { validarFechamento } from "@/lib/domain/regras";
+import { cpfValido, validarFechamento } from "@/lib/domain/regras";
 import {
   ESTADO_VITIMA_LABEL,
   HOSPITAIS,
-  MATERIAIS,
   ORGAOS_APOIO,
 } from "@/lib/domain/catalogos";
-import type {
-  AtendimentoAPH,
-  EstadoVitima,
-  MaterialUtilizado,
-  Vitima,
-} from "@/lib/domain/types";
+import type { AtendimentoAPH, EstadoVitima, Vitima } from "@/lib/domain/types";
 import { useSessao } from "@/components/sessao/provedor-sessao";
-import { cn } from "@/lib/utils";
 
-/** Pergunta Sim/Não em botões grandes — rápido de responder no plantão. */
-function PerguntaBinaria({
+const esquema = z.object({
+  houveVitimas: z.boolean().nullable(),
+  vitimas: z.array(
+    z.object({
+      id: z.string(),
+      estado: z.enum(["ILESA", "FERIDA_LEVE", "FERIDA_GRAVE", "OBITO"]),
+      nome: z.string().optional(),
+      idade: z.number().optional(),
+      cpf: z.string().optional(),
+      rg: z.string().optional(),
+    }),
+  ),
+  houveEncaminhamento: z.boolean().nullable(),
+  hospitais: z.array(z.string()),
+  outroHospital: z.string(),
+  houveApoio: z.boolean().nullable(),
+  orgaos: z.array(z.string()),
+  detalhesApoio: z.record(z.string(), z.string()),
+  relato: z.string(),
+});
+type Dados = z.infer<typeof esquema>;
+const INICIAL: Dados = {
+  houveVitimas: null,
+  vitimas: [],
+  houveEncaminhamento: null,
+  hospitais: [],
+  outroHospital: "",
+  houveApoio: null,
+  orgaos: [],
+  detalhesApoio: {},
+  relato: "",
+};
+const lerDados = (valor: unknown) => {
+  const resultado = esquema.safeParse(valor);
+  return resultado.success ? resultado.data : null;
+};
+const focar = (id: string) =>
+  requestAnimationFrame(() => document.getElementById(id)?.focus());
+
+function Pergunta({
+  id,
   rotulo,
   valor,
   aoMudar,
-  destaqueSim,
+  erro,
 }: {
+  id: string;
   rotulo: string;
   valor: boolean | null;
   aoMudar: (valor: boolean) => void;
-  destaqueSim?: boolean;
+  erro?: string;
 }) {
   return (
-    <div>
-      <p className="mb-2 text-sm font-medium text-foreground">{rotulo}</p>
-      <div className="flex gap-2">
-        {[
-          { texto: "Sim", opcao: true },
-          { texto: "Não", opcao: false },
-        ].map(({ texto, opcao }) => {
-          const ativo = valor === opcao;
-          return (
-            <button
-              key={texto}
-              type="button"
-              aria-pressed={ativo}
-              onClick={() => aoMudar(opcao)}
-              className={cn(
-                "h-10 min-w-20 rounded-md border px-4 text-sm font-semibold transition-colors",
-                ativo && opcao && destaqueSim
-                  ? "border-destructive bg-destructive/10 text-destructive"
-                  : ativo
-                    ? "border-primary bg-primary text-primary-foreground"
-                    : "border-border bg-card text-muted-foreground hover:bg-muted",
-              )}
-            >
-              {texto}
-            </button>
-          );
-        })}
+    <fieldset
+      className="space-y-2"
+      aria-describedby={erro ? `${id}-erro` : undefined}
+    >
+      <legend className="text-sm font-semibold">{rotulo} (obrigatório)</legend>
+      <div className="flex flex-wrap gap-3">
+        {[true, false].map((opcao, i) => (
+          <label
+            key={String(opcao)}
+            className="flex min-h-11 cursor-pointer items-center gap-2 rounded-md border border-input px-4 has-checked:border-primary has-checked:bg-accent"
+          >
+            <input
+              id={i === 0 ? id : `${id}-nao`}
+              name={id}
+              type="radio"
+              value={String(opcao)}
+              checked={valor === opcao}
+              onChange={() => aoMudar(opcao)}
+              required
+              aria-describedby={erro ? `${id}-erro` : undefined}
+            />
+            {opcao ? "Sim" : "Não"}
+          </label>
+        ))}
       </div>
-    </div>
+      {erro && (
+        <p id={`${id}-erro`} className="text-sm text-destructive">
+          {erro}
+        </p>
+      )}
+    </fieldset>
   );
 }
-
-/** Grupo de opções múltiplas em formato de "chips". */
-function SelecaoMultipla({
+function Opcoes({
+  id,
+  titulo,
   opcoes,
   selecionadas,
-  aoAlternar,
+  alterar,
+  erro,
 }: {
+  id: string;
+  titulo: string;
   opcoes: readonly string[];
   selecionadas: string[];
-  aoAlternar: (valor: string) => void;
+  alterar: (valor: string) => void;
+  erro?: string;
 }) {
   return (
-    <div className="flex flex-wrap gap-2">
-      {opcoes.map((opcao) => {
-        const ativo = selecionadas.includes(opcao);
-        return (
-          <button
+    <fieldset
+      className="mt-3 space-y-2"
+      aria-describedby={erro ? `${id}-erro` : undefined}
+    >
+      <legend className="font-medium">{titulo}</legend>
+      <div className="flex flex-wrap gap-2">
+        {opcoes.map((opcao, i) => (
+          <label
             key={opcao}
-            type="button"
-            aria-pressed={ativo}
-            onClick={() => aoAlternar(opcao)}
-            className={cn(
-              "rounded-full border px-3 py-1.5 text-sm transition-colors",
-              ativo
-                ? "border-primary bg-accent font-medium text-accent-foreground"
-                : "border-border bg-card text-muted-foreground hover:bg-muted",
-            )}
+            className="flex min-h-11 cursor-pointer items-center gap-2 rounded-md border border-input px-3 has-checked:border-primary has-checked:bg-accent"
           >
+            <input
+              id={i === 0 ? id : `${id}-${i}`}
+              type="checkbox"
+              checked={selecionadas.includes(opcao)}
+              onChange={() => alterar(opcao)}
+            />
             {opcao}
-          </button>
-        );
-      })}
-    </div>
+          </label>
+        ))}
+      </div>
+      {erro && (
+        <p id={`${id}-erro`} className="text-sm text-destructive">
+          {erro}
+        </p>
+      )}
+    </fieldset>
   );
 }
-
-const ESTADOS: EstadoVitima[] = [
-  "ILESA",
-  "FERIDA_LEVE",
-  "FERIDA_GRAVE",
-  "OBITO",
-];
 
 export function FormularioFechamento({ numero }: { numero: string }) {
   const router = useRouter();
   const { usuario } = useSessao();
   const recurso = useRecurso(() => api.obterOcorrencia(numero), [numero]);
-
-  const [houveVitimas, setHouveVitimas] = useState<boolean | null>(null);
-  const [vitimas, setVitimas] = useState<Vitima[]>([]);
-  const [houveEncaminhamento, setHouveEncaminhamento] = useState<boolean | null>(
-    null,
+  const [dados, definir, apagar] = useRascunho(
+    `fechamento:${usuario?.matricula}:${numero}`,
+    INICIAL,
+    lerDados,
   );
-  const [hospitais, setHospitais] = useState<string[]>([]);
-  const [houveApoio, setHouveApoio] = useState<boolean | null>(null);
-  const [orgaos, setOrgaos] = useState<string[]>([]);
-  const [materiais, setMateriais] = useState<MaterialUtilizado[]>([]);
-  const [semMateriais, setSemMateriais] = useState(false);
-  const [relato, setRelato] = useState("");
   const [enviando, setEnviando] = useState(false);
   const [erroGeral, setErroGeral] = useState<string | null>(null);
-
-  // O óbito é derivado do estado das vítimas — evita contradição entre campos.
-  const houveObito = vitimas.some((v) => v.estado === "OBITO");
-
+  const [tentou, setTentou] = useState(false);
+  const [revisando, setRevisando] = useState(false);
+  const [mensagem, setMensagem] = useState("");
+  function alterar(campos: Partial<Dados>) {
+    definir((atual) => ({ ...atual, ...campos }));
+    setRevisando(false);
+  }
   const rascunho = useMemo<Partial<AtendimentoAPH>>(
     () => ({
-      houveVitimas: houveVitimas ?? undefined,
-      vitimas,
-      houveObito: houveVitimas === false ? false : houveObito,
-      houveEncaminhamentoHospitalar: houveEncaminhamento ?? undefined,
-      hospitaisDestino: hospitais,
-      houveApoioExterno: houveApoio ?? undefined,
-      orgaosApoio: orgaos,
-      materiaisUtilizados: materiais,
-      nenhumMaterialUtilizado: semMateriais,
-      relatoFinal: relato,
+      houveVitimas: dados.houveVitimas ?? undefined,
+      vitimas: dados.houveVitimas === false ? [] : dados.vitimas,
+      houveObito:
+        dados.houveVitimas !== false &&
+        dados.vitimas.some((v) => v.estado === "OBITO"),
+      houveEncaminhamentoHospitalar: dados.houveEncaminhamento ?? undefined,
+      hospitaisDestino: dados.houveEncaminhamento
+        ? [
+            ...new Set([
+              ...dados.hospitais,
+              ...(dados.outroHospital.trim()
+                ? [dados.outroHospital.trim()]
+                : []),
+            ]),
+          ]
+        : [],
+      houveApoioExterno: dados.houveApoio ?? undefined,
+      orgaosApoio: dados.houveApoio
+        ? dados.orgaos.map((o) =>
+            dados.detalhesApoio[o]?.trim()
+              ? `${o} — ${dados.detalhesApoio[o].trim()}`
+              : o,
+          )
+        : [],
+      relatoFinal: dados.relato,
       responsavelMatricula: usuario?.matricula ?? "",
       responsavelNome: usuario?.nome ?? "",
     }),
-    [
-      houveVitimas,
-      vitimas,
-      houveObito,
-      houveEncaminhamento,
-      hospitais,
-      houveApoio,
-      orgaos,
-      materiais,
-      semMateriais,
-      relato,
-      usuario,
-    ],
+    [dados, usuario],
   );
-
-  // A mesma função que o servidor usa — a trava é consistente nos dois lados.
   const validacao = validarFechamento(rascunho);
-
-  function adicionarVitima() {
-    setVitimas((atual) => [
-      ...atual,
-      { id: `vit-${Date.now()}-${atual.length}`, estado: "FERIDA_LEVE" },
-    ]);
+  const erro = (campo: string) =>
+    tentou
+      ? validacao.erros.find((e) => e.campo === campo)?.mensagem
+      : undefined;
+  function alvo(campo: string, texto: string) {
+    if (campo === "idade")
+      return `idade-${dados.vitimas.find((v) => v.idade !== undefined && (!Number.isInteger(v.idade) || v.idade < 0 || v.idade > 130))?.id}`;
+    if (campo === "vitimas")
+      return texto.includes("CPF")
+        ? `cpf-${dados.vitimas.find((v) => !cpfValido(v.cpf))?.id}`
+        : "adicionar-vitima";
+    return (
+      (
+        {
+          houveEncaminhamentoHospitalar: "encaminhamento",
+          hospitaisDestino: "outro-hospital",
+          houveApoioExterno: "apoio",
+          orgaosApoio: "orgaos",
+          relatoFinal: "relato",
+        } as Record<string, string>
+      )[campo] ?? campo
+    );
   }
-
   function atualizarVitima(id: string, campos: Partial<Vitima>) {
-    setVitimas((atual) =>
-      atual.map((v) => (v.id === id ? { ...v, ...campos } : v)),
+    alterar({
+      vitimas: dados.vitimas.map((v) =>
+        v.id === id ? { ...v, ...campos } : v,
+      ),
+    });
+  }
+  function adicionarVitima() {
+    const id = crypto.randomUUID();
+    alterar({ vitimas: [...dados.vitimas, { id, estado: "FERIDA_LEVE" }] });
+    setMensagem(`Vítima ${dados.vitimas.length + 1} adicionada.`);
+    focar(`nome-${id}`);
+  }
+  function removerVitima(id: string, indice: number) {
+    const restantes = dados.vitimas.filter((v) => v.id !== id);
+    alterar({ vitimas: restantes });
+    setMensagem(
+      `Vítima ${indice + 1} removida. ${restantes.length} vítimas restantes.`,
+    );
+    focar(
+      restantes[indice]?.id
+        ? `nome-${restantes[indice].id}`
+        : restantes.length
+          ? `nome-${restantes[restantes.length - 1].id}`
+          : "adicionar-vitima",
     );
   }
-
-  function adicionarMaterial() {
-    const padrao = MATERIAIS[0];
-    setMateriais((atual) => [
-      ...atual,
-      {
-        id: `mat-${Date.now()}-${atual.length}`,
-        nome: padrao.nome,
-        unidade: padrao.unidade,
-        quantidade: 1,
-      },
-    ]);
-    setSemMateriais(false);
+  function alternar(campo: "hospitais" | "orgaos", valor: string) {
+    alterar({
+      [campo]: dados[campo].includes(valor)
+        ? dados[campo].filter((v) => v !== valor)
+        : [...dados[campo], valor],
+    });
   }
-
-  function alternar(
-    lista: string[],
-    definir: (valor: string[]) => void,
-    valor: string,
-  ) {
-    definir(
-      lista.includes(valor)
-        ? lista.filter((v) => v !== valor)
-        : [...lista, valor],
-    );
+  function revisar(evento: React.FormEvent) {
+    evento.preventDefault();
+    setTentou(true);
+    if (!validacao.valido) {
+      focar("pendencias-fechamento");
+      return;
+    }
+    setRevisando(true);
+    focar("revisao-fechamento");
   }
-
   async function concluir() {
+    if (!validacao.valido || enviando) return;
     setErroGeral(null);
     setEnviando(true);
     try {
       await api.fecharOcorrencia(numero, rascunho as AtendimentoAPH);
+      apagar();
       toast.success(`Ocorrência ${numero} concluída`, {
         description: "A ficha foi assinada e arquivada.",
       });
@@ -238,19 +296,15 @@ export function FormularioFechamento({ numero }: { numero: string }) {
       setEnviando(false);
     }
   }
-
-  if (recurso.carregando) {
+  if (recurso.carregando)
     return (
-      <div className="space-y-4">
-        <Skeleton className="h-10 w-64 rounded-md" />
+      <div role="status">
+        <span className="sr-only">Carregando relatório.</span>
         <Skeleton className="h-96 rounded-md" />
       </div>
     );
-  }
-
   const ocorrencia = recurso.dados;
-
-  if (recurso.erro || !ocorrencia) {
+  if (recurso.erro || !ocorrencia)
     return (
       <Alert variant="destructive">
         <AlertDescription>
@@ -258,406 +312,445 @@ export function FormularioFechamento({ numero }: { numero: string }) {
         </AlertDescription>
       </Alert>
     );
-  }
-
-  if (ocorrencia.status !== "AGUARDANDO_RELATORIO") {
+  if (ocorrencia.status !== "AGUARDANDO_RELATORIO")
     return (
       <div className="space-y-4">
         <Alert>
           <AlertDescription>
             {ocorrencia.status === "CONCLUIDA"
-              ? "Esta ocorrência já foi concluída e não pode ser reaberta."
-              : "O preenchimento final só é liberado depois que a guarnição regressa ao quartel."}
+              ? "Esta ocorrência já foi concluída."
+              : "Registre o retorno ao quartel antes de preencher o relatório."}
           </AlertDescription>
         </Alert>
-        <BotaoLink variant="outline" href={`/ocorrencias/${numero}`}>
-          <ArrowLeft className="size-4" aria-hidden />
-          Ver ficha da ocorrência
-        </BotaoLink>
+        <BotaoLink href={`/ocorrencias/${numero}`}>Ver ficha</BotaoLink>
       </div>
     );
-  }
-
   return (
-    <div className="space-y-6">
+    <form
+      onSubmit={revisar}
+      noValidate
+      className="space-y-6"
+      aria-busy={enviando}
+    >
       <div>
-        <BotaoLink
-          variant="ghost"
-          size="sm"
-          className="mb-3"
-          href={`/ocorrencias/${numero}`}
-        >
+        <BotaoLink variant="ghost" href={`/ocorrencias/${numero}`}>
           <ArrowLeft className="size-4" aria-hidden />
           Voltar para a ficha
         </BotaoLink>
-        <p className="tabular text-sm font-bold text-primary">
-          {ocorrencia.numero}
-        </p>
-        <h1 className="mt-1 text-2xl font-bold tracking-tight text-foreground">
-          Preenchimento final e APH
+        <p className="tabular font-bold text-primary">{numero}</p>
+        <h1 tabIndex={-1} className="text-2xl font-bold">
+          Preenchimento final e atendimento pré-hospitalar (APH)
         </h1>
-        <p className="mt-1 text-sm text-muted-foreground">
-          Todos os campos abaixo são obrigatórios. A ocorrência só passa para{" "}
-          <strong>concluída</strong> quando a validação estiver completa.
+        <p>
+          Responda às perguntas obrigatórias. Documentos e identificação da
+          vítima são opcionais.
+        </p>
+        <p className="mt-2 text-sm text-muted-foreground">
+          O rascunho é mantido nesta aba por até 24 horas e pode ser recuperado
+          após novo login com a mesma conta. Sair pelo botão “Sair” apaga os
+          rascunhos. Se o navegador bloquear o armazenamento, mantenha esta
+          página aberta.
         </p>
       </div>
-
+      <p
+        role="status"
+        aria-live="polite"
+        aria-atomic="true"
+        className="sr-only"
+      >
+        {mensagem}
+      </p>
       <CartaoSecao titulo="Vítimas e atendimento">
-        <div className="space-y-5">
-          <PerguntaBinaria
-            rotulo="Houve vítimas?"
-            valor={houveVitimas}
-            aoMudar={(valor) => {
-              setHouveVitimas(valor);
-              if (!valor) {
-                setVitimas([]);
-                setHouveEncaminhamento(false);
-                setHospitais([]);
-              }
-            }}
-          />
-
-          {houveVitimas ? (
-            <div className="space-y-3">
-              {vitimas.map((vitima, indice) => (
-                <div
-                  key={vitima.id}
-                  className="rounded-md border border-border p-4"
-                >
-                  <div className="mb-3 flex items-center justify-between">
-                    <p className="text-sm font-semibold text-foreground">
-                      Vítima {indice + 1}
-                    </p>
-                    <Button
-                      type="button"
-                      variant="ghost"
-                      size="icon-sm"
-                      onClick={() =>
-                        setVitimas((atual) =>
-                          atual.filter((v) => v.id !== vitima.id),
-                        )
+        <Pergunta
+          id="houveVitimas"
+          rotulo="Houve vítimas?"
+          valor={dados.houveVitimas}
+          erro={erro("houveVitimas")}
+          aoMudar={(v) =>
+            alterar({
+              houveVitimas: v,
+              ...(!v
+                ? {
+                    vitimas: [],
+                    houveEncaminhamento: false,
+                    hospitais: [],
+                    outroHospital: "",
+                  }
+                : {}),
+            })
+          }
+        />
+        {dados.houveVitimas && (
+          <div className="mt-4 space-y-4">
+            {dados.vitimas.map((v, i) => (
+              <fieldset
+                key={v.id}
+                className="rounded-md border border-input p-4"
+              >
+                <legend className="px-2 font-semibold">Vítima {i + 1}</legend>
+                <div className="mb-3 flex justify-end">
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="icon"
+                    aria-label={`Remover vítima ${i + 1}`}
+                    onClick={() => removerVitima(v.id, i)}
+                  >
+                    <Trash2 aria-hidden className="size-4 text-destructive" />
+                  </Button>
+                </div>
+                <div className="grid gap-4 sm:grid-cols-2">
+                  <div>
+                    <Label htmlFor={`nome-${v.id}`}>Nome (opcional)</Label>
+                    <Input
+                      id={`nome-${v.id}`}
+                      value={v.nome ?? ""}
+                      placeholder="Não identificada"
+                      onChange={(e) =>
+                        atualizarVitima(v.id, { nome: e.target.value })
                       }
-                      aria-label={`Remover vítima ${indice + 1}`}
-                    >
-                      <Trash2 className="size-4 text-destructive" aria-hidden />
-                    </Button>
+                    />
                   </div>
-
-                  <div className="grid gap-3 sm:grid-cols-4">
-                    <div className="space-y-1.5 sm:col-span-2">
-                      <Label htmlFor={`nome-${vitima.id}`}>Nome</Label>
-                      <Input
-                        id={`nome-${vitima.id}`}
-                        placeholder="Não identificada"
-                        value={vitima.nome ?? ""}
-                        onChange={(e) =>
-                          atualizarVitima(vitima.id, {
-                            nome: e.target.value || undefined,
-                          })
-                        }
-                      />
-                    </div>
-                    <div className="space-y-1.5">
-                      <Label htmlFor={`idade-${vitima.id}`}>Idade</Label>
-                      <Input
-                        id={`idade-${vitima.id}`}
-                        type="number"
-                        min={0}
-                        max={130}
-                        value={vitima.idade ?? ""}
-                        onChange={(e) =>
-                          atualizarVitima(vitima.id, {
-                            idade: e.target.value
-                              ? Number(e.target.value)
-                              : undefined,
-                          })
-                        }
-                      />
-                    </div>
-                    <div className="space-y-1.5">
-                      <Label htmlFor={`estado-${vitima.id}`}>Estado</Label>
-                      <select
-                        id={`estado-${vitima.id}`}
-                        value={vitima.estado}
-                        onChange={(e) =>
-                          atualizarVitima(vitima.id, {
-                            estado: e.target.value as EstadoVitima,
-                          })
-                        }
-                        className="h-10 w-full rounded-md border border-input bg-card px-3 text-sm outline-none focus-visible:ring-[3px] focus-visible:ring-ring/40"
+                  <div>
+                    <Label htmlFor={`idade-${v.id}`}>Idade (opcional)</Label>
+                    <Input
+                      id={`idade-${v.id}`}
+                      type="number"
+                      min={0}
+                      max={130}
+                      aria-describedby={
+                        v.idade !== undefined &&
+                        (!Number.isInteger(v.idade) ||
+                          v.idade < 0 ||
+                          v.idade > 130)
+                          ? `idade-${v.id}-erro`
+                          : undefined
+                      }
+                      aria-invalid={
+                        v.idade !== undefined &&
+                        (!Number.isInteger(v.idade) ||
+                          v.idade < 0 ||
+                          v.idade > 130)
+                      }
+                      value={v.idade ?? ""}
+                      onChange={(e) =>
+                        atualizarVitima(v.id, {
+                          idade:
+                            e.target.value === ""
+                              ? undefined
+                              : Number(e.target.value),
+                        })
+                      }
+                    />
+                    {v.idade !== undefined &&
+                      (!Number.isInteger(v.idade) ||
+                        v.idade < 0 ||
+                        v.idade > 130) && (
+                        <p
+                          id={`idade-${v.id}-erro`}
+                          className="text-sm text-destructive"
+                        >
+                          Informe uma idade inteira entre 0 e 130 anos ou deixe
+                          em branco.
+                        </p>
+                      )}
+                  </div>
+                  <div>
+                    <Label htmlFor={`cpf-${v.id}`}>CPF (opcional)</Label>
+                    <Input
+                      id={`cpf-${v.id}`}
+                      inputMode="numeric"
+                      maxLength={14}
+                      value={v.cpf ?? ""}
+                      aria-invalid={!cpfValido(v.cpf)}
+                      aria-describedby={`cpf-${v.id}-ajuda${!cpfValido(v.cpf) ? ` cpf-${v.id}-erro` : ""}`}
+                      onChange={(e) =>
+                        atualizarVitima(v.id, { cpf: e.target.value })
+                      }
+                    />
+                    <p
+                      id={`cpf-${v.id}-ajuda`}
+                      className="text-sm text-muted-foreground"
+                    >
+                      Informe 11 dígitos, com ou sem pontuação, ou deixe em
+                      branco.
+                    </p>
+                    {!cpfValido(v.cpf) && (
+                      <p
+                        id={`cpf-${v.id}-erro`}
+                        className="text-sm text-destructive"
                       >
-                        {ESTADOS.map((estado) => (
-                          <option key={estado} value={estado}>
-                            {ESTADO_VITIMA_LABEL[estado]}
-                          </option>
-                        ))}
-                      </select>
-                    </div>
+                        CPF inválido. Confira os dígitos ou deixe em branco.
+                      </p>
+                    )}
+                  </div>
+                  <div>
+                    <Label htmlFor={`rg-${v.id}`}>RG (opcional)</Label>
+                    <Input
+                      id={`rg-${v.id}`}
+                      maxLength={30}
+                      value={v.rg ?? ""}
+                      onChange={(e) =>
+                        atualizarVitima(v.id, { rg: e.target.value })
+                      }
+                    />
+                  </div>
+                  <div>
+                    <Label htmlFor={`estado-${v.id}`}>
+                      Estado da vítima (obrigatório)
+                    </Label>
+                    <select
+                      id={`estado-${v.id}`}
+                      required
+                      value={v.estado}
+                      onChange={(e) =>
+                        atualizarVitima(v.id, {
+                          estado: e.target.value as EstadoVitima,
+                        })
+                      }
+                      className="w-full rounded-md border border-input bg-card px-3"
+                    >
+                      {Object.entries(ESTADO_VITIMA_LABEL).map(([k, label]) => (
+                        <option key={k} value={k}>
+                          {label}
+                        </option>
+                      ))}
+                    </select>
                   </div>
                 </div>
-              ))}
-
-              <Button type="button" variant="outline" onClick={adicionarVitima}>
-                <Plus className="size-4" aria-hidden />
-                Adicionar vítima
-              </Button>
-            </div>
-          ) : null}
-
-          {/* O óbito não é digitado: deriva do estado marcado nas vítimas. */}
-          <div
-            className={cn(
-              "rounded-md border p-4",
-              houveObito
-                ? "border-destructive/30 bg-destructive/5"
-                : "border-border",
-            )}
-          >
-            <p className="text-sm font-medium text-foreground">Houve óbito?</p>
-            <p
-              className={cn(
-                "mt-1 text-lg font-bold",
-                houveObito ? "text-destructive" : "text-foreground",
-              )}
+              </fieldset>
+            ))}
+            <Button
+              id="adicionar-vitima"
+              type="button"
+              variant="outline"
+              onClick={adicionarVitima}
             >
-              {houveObito ? "Sim" : "Não"}
-            </p>
-            <p className="mt-1 text-xs text-muted-foreground">
-              Definido automaticamente pelo estado registrado nas vítimas.
-            </p>
-          </div>
-        </div>
-      </CartaoSecao>
-
-      <CartaoSecao titulo="Encaminhamento hospitalar">
-        <div className="space-y-4">
-          <PerguntaBinaria
-            rotulo="A vítima foi encaminhada a alguma unidade de saúde?"
-            valor={houveEncaminhamento}
-            aoMudar={(valor) => {
-              setHouveEncaminhamento(valor);
-              if (!valor) setHospitais([]);
-            }}
-          />
-          {houveEncaminhamento ? (
-            <div>
-              <p className="mb-2 text-sm font-medium text-foreground">
-                Selecione o hospital de destino
-              </p>
-              <SelecaoMultipla
-                opcoes={HOSPITAIS}
-                selecionadas={hospitais}
-                aoAlternar={(valor) =>
-                  alternar(hospitais, setHospitais, valor)
-                }
-              />
-            </div>
-          ) : null}
-        </div>
-      </CartaoSecao>
-
-      <CartaoSecao titulo="Apoio de outros órgãos">
-        <div className="space-y-4">
-          <PerguntaBinaria
-            rotulo="Houve apoio da Polícia Militar ou de outros órgãos?"
-            valor={houveApoio}
-            aoMudar={(valor) => {
-              setHouveApoio(valor);
-              if (!valor) setOrgaos([]);
-            }}
-          />
-          {houveApoio ? (
-            <div>
-              <p className="mb-2 text-sm font-medium text-foreground">
-                Selecione os órgãos que apoiaram
-              </p>
-              <SelecaoMultipla
-                opcoes={ORGAOS_APOIO}
-                selecionadas={orgaos}
-                aoAlternar={(valor) => alternar(orgaos, setOrgaos, valor)}
-              />
-            </div>
-          ) : null}
-        </div>
-      </CartaoSecao>
-
-      <CartaoSecao
-        titulo="Materiais utilizados"
-        descricao="Relacione o que foi gasto ou declare que nenhum material foi utilizado."
-      >
-        <div className="space-y-4">
-          {materiais.map((material, indice) => (
-            <div
-              key={material.id}
-              className="grid gap-3 rounded-md border border-border p-3 sm:grid-cols-[1fr_120px_auto] sm:items-end"
-            >
-              <div className="space-y-1.5">
-                <Label htmlFor={`material-${material.id}`}>Material</Label>
-                <select
-                  id={`material-${material.id}`}
-                  value={material.nome}
-                  onChange={(e) => {
-                    const escolhido = MATERIAIS.find(
-                      (m) => m.nome === e.target.value,
-                    );
-                    setMateriais((atual) =>
-                      atual.map((m) =>
-                        m.id === material.id
-                          ? {
-                              ...m,
-                              nome: e.target.value,
-                              unidade: escolhido?.unidade ?? m.unidade,
-                            }
-                          : m,
-                      ),
-                    );
-                  }}
-                  className="h-10 w-full rounded-md border border-input bg-card px-3 text-sm outline-none focus-visible:ring-[3px] focus-visible:ring-ring/40"
-                >
-                  {MATERIAIS.map((opcao) => (
-                    <option key={opcao.nome} value={opcao.nome}>
-                      {opcao.nome}
-                    </option>
-                  ))}
-                </select>
-              </div>
-              <div className="space-y-1.5">
-                <Label htmlFor={`qtd-${material.id}`}>
-                  Quantidade ({material.unidade})
-                </Label>
-                <Input
-                  id={`qtd-${material.id}`}
-                  type="number"
-                  min={1}
-                  value={material.quantidade}
-                  onChange={(e) =>
-                    setMateriais((atual) =>
-                      atual.map((m) =>
-                        m.id === material.id
-                          ? { ...m, quantidade: Number(e.target.value) || 1 }
-                          : m,
-                      ),
-                    )
-                  }
-                />
-              </div>
-              <Button
-                type="button"
-                variant="ghost"
-                size="icon"
-                onClick={() =>
-                  setMateriais((atual) =>
-                    atual.filter((m) => m.id !== material.id),
-                  )
-                }
-                aria-label={`Remover material ${indice + 1}`}
-              >
-                <Trash2 className="size-4 text-destructive" aria-hidden />
-              </Button>
-            </div>
-          ))}
-
-          <div className="flex flex-wrap items-center gap-4">
-            <Button type="button" variant="outline" onClick={adicionarMaterial}>
               <Plus className="size-4" aria-hidden />
-              Adicionar material
+              Adicionar vítima
             </Button>
-            <label className="flex cursor-pointer items-center gap-2 text-sm text-foreground">
-              <Checkbox
-                checked={semMateriais}
-                onCheckedChange={(marcado) => {
-                  setSemMateriais(marcado === true);
-                  if (marcado === true) setMateriais([]);
-                }}
-              />
-              Nenhum material foi utilizado
-            </label>
+            {erro("vitimas") && (
+              <p className="text-sm text-destructive">{erro("vitimas")}</p>
+            )}
+            <p>
+              Óbito:{" "}
+              {rascunho.houveObito
+                ? "Sim, conforme o estado das vítimas."
+                : "Não registrado."}
+            </p>
           </div>
-        </div>
-      </CartaoSecao>
-
-      <CartaoSecao titulo="Relato final assinado">
-        <div className="space-y-2">
-          <Label htmlFor="relato">Narrativa do atendimento</Label>
-          <Textarea
-            id="relato"
-            rows={7}
-            value={relato}
-            onChange={(e) => setRelato(e.target.value)}
-            placeholder="Descreva o que a guarnição encontrou, as ações executadas e como a ocorrência foi encerrada…"
-          />
-          <p className="tabular text-xs text-muted-foreground">
-            {relato.trim().length} caracteres · mínimo de 30
-          </p>
-          <p className="mt-3 text-sm text-muted-foreground">
-            Assinatura: <strong className="text-foreground">{usuario?.nome}</strong>{" "}
-            (matrícula {usuario?.matricula})
-          </p>
-        </div>
-      </CartaoSecao>
-
-      {/* Painel que explicita por que o botão está travado. */}
-      <CartaoSecao titulo="Validação para conclusão">
-        {validacao.valido ? (
-          <div className="flex items-center gap-2.5 rounded-md border border-status-concluida/25 bg-status-concluida-suave p-4">
-            <CheckCircle2
-              className="size-5 shrink-0 text-status-concluida"
-              aria-hidden
+        )}
+        {dados.houveVitimas !== false && (
+          <div className="mt-5">
+            <Pergunta
+              id="encaminhamento"
+              rotulo="Houve encaminhamento hospitalar?"
+              valor={dados.houveEncaminhamento}
+              erro={erro("houveEncaminhamentoHospitalar")}
+              aoMudar={(v) =>
+                alterar({
+                  houveEncaminhamento: v,
+                  ...(!v ? { hospitais: [], outroHospital: "" } : {}),
+                })
+              }
             />
-            <p className="text-sm font-medium text-status-concluida">
-              Todos os campos obrigatórios estão preenchidos. A ficha pode ser
-              concluída.
-            </p>
           </div>
-        ) : (
-          <div className="rounded-md border border-status-andamento/25 bg-status-andamento-suave p-4">
-            <p className="flex items-center gap-2 text-sm font-semibold text-status-andamento">
-              <AlertTriangle className="size-4 shrink-0" aria-hidden />
-              Pendências ({validacao.erros.length})
-            </p>
-            <ul className="mt-2 list-disc space-y-1 pl-5 text-sm text-status-andamento">
-              {validacao.erros.map((erro) => (
-                <li key={`${erro.campo}-${erro.mensagem}`}>{erro.mensagem}</li>
-              ))}
-            </ul>
+        )}
+        {dados.houveEncaminhamento && (
+          <div className="mt-4 space-y-2">
+            <Label htmlFor="outro-hospital">
+              Nome de outro hospital ou unidade de saúde (opcional quando
+              selecionado abaixo)
+            </Label>
+            <Input
+              id="outro-hospital"
+              maxLength={200}
+              value={dados.outroHospital}
+              onChange={(e) => alterar({ outroHospital: e.target.value })}
+              aria-invalid={Boolean(erro("hospitaisDestino"))}
+              aria-describedby={
+                erro("hospitaisDestino") ? "hospitais-erro" : undefined
+              }
+            />
+            <Opcoes
+              id="hospitais"
+              titulo="Selecione um ou mais hospitais, ou preencha o nome acima"
+              opcoes={HOSPITAIS}
+              selecionadas={dados.hospitais}
+              alterar={(v) => alternar("hospitais", v)}
+              erro={erro("hospitaisDestino")}
+            />
           </div>
         )}
       </CartaoSecao>
-
-      {erroGeral ? (
+      <CartaoSecao titulo="Apoio de outros órgãos">
+        <Pergunta
+          id="apoio"
+          rotulo="Houve apoio da Polícia Militar ou de outros órgãos?"
+          valor={dados.houveApoio}
+          erro={erro("houveApoioExterno")}
+          aoMudar={(v) =>
+            alterar({
+              houveApoio: v,
+              ...(!v ? { orgaos: [], detalhesApoio: {} } : {}),
+            })
+          }
+        />
+        {dados.houveApoio && (
+          <>
+            <Opcoes
+              id="orgaos"
+              titulo="Órgãos de apoio (selecione ao menos um)"
+              opcoes={ORGAOS_APOIO}
+              selecionadas={dados.orgaos}
+              alterar={(v) => alternar("orgaos", v)}
+              erro={erro("orgaosApoio")}
+            />
+            {dados.orgaos.map((orgao, i) => (
+              <div key={orgao} className="mt-3">
+                <Label htmlFor={`detalhe-apoio-${i}`}>
+                  Detalhes do apoio — {orgao} (opcional)
+                </Label>
+                <Input
+                  id={`detalhe-apoio-${i}`}
+                  maxLength={300}
+                  placeholder="Número da viatura, equipe ou descrição"
+                  value={dados.detalhesApoio[orgao] ?? ""}
+                  onChange={(e) =>
+                    alterar({
+                      detalhesApoio: {
+                        ...dados.detalhesApoio,
+                        [orgao]: e.target.value,
+                      },
+                    })
+                  }
+                />
+              </div>
+            ))}
+          </>
+        )}
+      </CartaoSecao>
+      <CartaoSecao titulo="Relato final assinado">
+        <Label htmlFor="relato">Narrativa do atendimento (obrigatório)</Label>
+        <Textarea
+          id="relato"
+          rows={7}
+          value={dados.relato}
+          onChange={(e) => alterar({ relato: e.target.value })}
+          required
+          aria-invalid={Boolean(erro("relatoFinal"))}
+          aria-describedby={`relato-ajuda${erro("relatoFinal") ? " relato-erro" : ""}`}
+        />
+        <p id="relato-ajuda" className="text-sm text-muted-foreground">
+          Mínimo de 30 caracteres. Preenchidos: {dados.relato.trim().length}.
+        </p>
+        {erro("relatoFinal") && (
+          <p id="relato-erro" className="text-sm text-destructive">
+            {erro("relatoFinal")}
+          </p>
+        )}
+        <p>
+          Assinatura: {usuario?.nome} — matrícula {usuario?.matricula}.
+        </p>
+      </CartaoSecao>
+      <section
+        id="pendencias-fechamento"
+        tabIndex={-1}
+        aria-labelledby="titulo-pendencias"
+        className="rounded-md border border-input p-4"
+      >
+        <h2 id="titulo-pendencias" className="font-semibold">
+          {validacao.valido
+            ? "Relatório pronto para revisão"
+            : `Pendências para conclusão: ${validacao.erros.length}`}
+        </h2>
+        <p role="status" aria-live="polite" className="sr-only">
+          {validacao.valido
+            ? "Todos os requisitos do relatório estão preenchidos."
+            : `${validacao.erros.length} pendências para conclusão.`}
+        </p>
+        <ul className="mt-2 list-disc pl-5">
+          {validacao.erros.map((e, i) => (
+            <li key={`${e.campo}-${i}`}>
+              <a
+                className="text-primary underline"
+                href={`#${e.alvo ?? alvo(e.campo, e.mensagem)}`}
+                onClick={(ev) => {
+                  ev.preventDefault();
+                  focar(e.alvo ?? alvo(e.campo, e.mensagem));
+                }}
+              >
+                {e.mensagem}
+              </a>
+            </li>
+          ))}
+        </ul>
+      </section>
+      {erroGeral && (
         <Alert variant="destructive">
           <AlertDescription>{erroGeral}</AlertDescription>
         </Alert>
-      ) : null}
-
-      <div className="flex flex-wrap items-center gap-3">
+      )}
+      {revisando && (
+        <section
+          className="rounded-md border border-input p-4"
+          aria-labelledby="revisao-fechamento"
+        >
+          <h2 id="revisao-fechamento" tabIndex={-1} className="font-semibold">
+            Confira antes de assinar
+          </h2>
+          <p>
+            Vítimas: {rascunho.vitimas?.length}. Hospitais:{" "}
+            {rascunho.hospitaisDestino?.join(", ") || "Sem encaminhamento"}.
+            Apoio: {rascunho.orgaosApoio?.join(", ") || "Sem apoio"}.
+          </p>
+          <p className="mt-2 whitespace-pre-wrap">{dados.relato}</p>
+          <p>A conclusão é definitiva e será assinada por {usuario?.nome}.</p>
+          <div className="mt-3 flex flex-wrap gap-3">
+            <Button type="button" onClick={concluir} disabled={enviando}>
+              {enviando ? (
+                <Loader2 aria-hidden className="size-4 animate-spin" />
+              ) : (
+                <CheckCircle2 aria-hidden className="size-4" />
+              )}
+              Confirmar e assinar
+            </Button>
+            <Button
+              type="button"
+              variant="outline"
+              onClick={() => {
+                setRevisando(false);
+                focar("relato");
+              }}
+            >
+              Revisar dados
+            </Button>
+          </div>
+        </section>
+      )}
+      <div className="flex flex-wrap gap-3">
+        <Button type="submit" disabled={enviando}>
+          Revisar e concluir ocorrência
+        </Button>
+        <BotaoLink variant="outline" href={`/ocorrencias/${numero}`}>
+          Voltar sem concluir
+        </BotaoLink>
         <Button
           type="button"
-          size="lg"
-          disabled={!validacao.valido || enviando}
-          onClick={concluir}
-          title={
-            validacao.valido
-              ? "Concluir a ocorrência"
-              : "Preencha os campos obrigatórios para liberar a conclusão"
-          }
+          variant="ghost"
+          onClick={() => {
+            if (window.confirm("Apagar o rascunho desta ocorrência?")) {
+              apagar();
+              setRevisando(false);
+              setTentou(false);
+              setMensagem("Rascunho apagado.");
+              focar("houveVitimas");
+            }
+          }}
         >
-          {enviando ? (
-            <>
-              <Loader2 className="size-4 animate-spin" aria-hidden />
-              Concluindo…
-            </>
-          ) : (
-            <>
-              <CheckCircle2 className="size-4" aria-hidden />
-              Concluir ocorrência
-            </>
-          )}
+          Apagar rascunho
         </Button>
-        <BotaoLink variant="outline" size="lg" href={`/ocorrencias/${numero}`}>
-          Cancelar
-        </BotaoLink>
       </div>
-    </div>
+    </form>
   );
 }

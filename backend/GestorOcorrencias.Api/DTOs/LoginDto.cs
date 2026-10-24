@@ -13,6 +13,7 @@ public class LoginRequestDto
 
 public class UsuarioSessaoDto
 {
+    public string Papel { get; set; } = string.Empty;
     public string Matricula { get; set; } = string.Empty;
     public string Nome { get; set; } = string.Empty;
     public string Patente { get; set; } = string.Empty;

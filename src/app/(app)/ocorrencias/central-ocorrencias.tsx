@@ -65,7 +65,7 @@ export function CentralOcorrencias() {
     <div className="space-y-6">
       <div className="flex flex-wrap items-end justify-between gap-4">
         <div>
-          <h1 className="text-2xl font-bold tracking-tight text-foreground">
+          <h1 tabIndex={-1} className="text-2xl font-bold tracking-tight text-foreground">
             Central de ocorrências
           </h1>
           <p className="mt-1 text-sm text-muted-foreground">
@@ -85,7 +85,7 @@ export function CentralOcorrencias() {
       ) : null}
 
       <div
-        role="tablist"
+        role="group"
         aria-label="Filtrar por status"
         className="flex flex-wrap gap-1 rounded-md border border-border bg-card p-1"
       >
@@ -94,9 +94,8 @@ export function CentralOcorrencias() {
           return (
             <button
               key={item.chave}
-              role="tab"
               type="button"
-              aria-selected={ativo}
+              aria-pressed={ativo}
               onClick={() => setAba(item.chave)}
               className={cn(
                 "rounded-sm px-3 py-1.5 text-sm font-medium transition-colors",
@@ -116,6 +115,7 @@ export function CentralOcorrencias() {
         })}
       </div>
 
+      <p role="status" className="sr-only">{lista.carregando ? "Carregando ocorrências." : `${visiveis.length} ocorrências encontradas para o filtro selecionado.`}</p>
       {lista.carregando ? (
         <div className="space-y-4">
           {Array.from({ length: 3 }, (_, i) => (

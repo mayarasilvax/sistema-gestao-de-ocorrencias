@@ -64,3 +64,6 @@ next-env.d.ts
 CLAUDE.md
 .mcp.json
 .claude.json
+
+# Compilação temporária dos testes de domínio
+/.test-build/

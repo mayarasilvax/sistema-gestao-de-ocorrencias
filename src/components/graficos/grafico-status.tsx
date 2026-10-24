@@ -1,5 +1,7 @@
 "use client";
 
+import { TabelaDados } from "./tabela-dados";
+
 import { Cell, Pie, PieChart, ResponsiveContainer, Tooltip } from "recharts";
 import type { StatusOcorrencia } from "@/lib/domain/types";
 import type { ContagemRotulada } from "@/lib/api/contratos";
@@ -53,10 +55,11 @@ export function GraficoStatus({ dados }: { dados: ContagemRotulada[] }) {
   }
 
   return (
+    <>
     <div className="flex flex-col gap-5 sm:flex-row sm:items-center">
-      <div className="relative h-52 w-full sm:w-52 sm:shrink-0">
+      <div aria-hidden="true" className="relative h-52 w-full sm:w-52 sm:shrink-0">
         <ResponsiveContainer width="100%" height="100%">
-          <PieChart>
+          <PieChart accessibilityLayer={false}>
             <Pie
               data={dados}
               dataKey="total"
@@ -114,5 +117,7 @@ export function GraficoStatus({ dados }: { dados: ContagemRotulada[] }) {
         ))}
       </ul>
     </div>
+      <TabelaDados titulo="Ocorrências por status" colunas={["Status", "Ocorrências"]} linhas={dados.map(d => [d.label, d.total])} />
+    </>
   );
 }

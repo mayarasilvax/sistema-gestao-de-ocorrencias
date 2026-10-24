@@ -86,7 +86,8 @@ public class AuthController : ControllerBase
                 Matricula = usuario.Matricula,
                 Nome = usuario.Nome,
                 Patente = usuario.Patente,
-                Quartel = usuario.Quartel
+                Quartel = usuario.Quartel,
+                Papel = usuario.Papel
             }
         });
     }

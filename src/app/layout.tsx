@@ -40,8 +40,9 @@ export default function RootLayout({
       className={`${inter.variable} ${jetBrainsMono.variable} h-full antialiased`}
     >
       <body className="flex min-h-full flex-col">
+        <a href="#conteudo-principal" className="sr-only focus:not-sr-only focus:fixed focus:top-2 focus:left-2 focus:z-50 focus:bg-background focus:p-3 focus:ring-2">Pular para o conteúdo principal</a>
         <ProvedorSessao>{children}</ProvedorSessao>
-        <Toaster richColors position="top-right" />
+        <Toaster containerAriaLabel="Notificações" richColors position="top-right" />
       </body>
     </html>
   );

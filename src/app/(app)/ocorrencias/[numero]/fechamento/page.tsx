@@ -1,3 +1,4 @@
+import { GuardarPapel } from "@/components/sessao/guardar-papel";
 import type { Metadata } from "next";
 import { FormularioFechamento } from "./formulario-fechamento";
 
@@ -12,5 +13,5 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
 
 export default async function PaginaFechamento({ params }: Props) {
   const { numero } = await params;
-  return <FormularioFechamento numero={numero} />;
+  return <GuardarPapel papel="BOMBEIRO"><FormularioFechamento numero={numero} /></GuardarPapel>;
 }

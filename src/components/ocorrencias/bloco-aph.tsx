@@ -46,12 +46,13 @@ export function BlocoAph({ aph }: { aph: AtendimentoAPH }) {
           </h3>
           <div className="overflow-x-auto">
             <table className="w-full min-w-[420px] text-sm">
+              <caption className="sr-only">Vítimas e atendimento</caption>
               <thead>
                 <tr className="border-b border-border text-left text-xs uppercase tracking-wide text-muted-foreground">
-                  <th className="pb-2 pr-3 font-semibold">Identificação</th>
-                  <th className="pb-2 pr-3 font-semibold">Idade</th>
-                  <th className="pb-2 pr-3 font-semibold">Estado</th>
-                  <th className="pb-2 font-semibold">Hospital</th>
+                  <th scope="col" className="pb-2 pr-3 font-semibold">Identificação</th>
+                  <th scope="col" className="pb-2 pr-3 font-semibold">Idade</th>
+                  <th scope="col" className="pb-2 pr-3 font-semibold">Estado</th>
+                  <th scope="col" className="pb-2 font-semibold">Hospital</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-border">
@@ -59,6 +60,8 @@ export function BlocoAph({ aph }: { aph: AtendimentoAPH }) {
                   <tr key={vitima.id}>
                     <td className="py-2 pr-3 text-foreground">
                       {vitima.nome ?? "Não identificada"}
+                      {vitima.cpf && <div>CPF: {vitima.cpf}</div>}
+                      {vitima.rg && <div>RG: {vitima.rg}</div>}
                     </td>
                     <td className="tabular py-2 pr-3 text-muted-foreground">
                       {vitima.idade ?? "—"}
@@ -103,30 +106,6 @@ export function BlocoAph({ aph }: { aph: AtendimentoAPH }) {
           ) : (
             <p className="text-sm text-muted-foreground">
               Sem apoio de outros órgãos.
-            </p>
-          )}
-        </div>
-
-        <div>
-          <h3 className="mb-2 text-sm font-semibold text-foreground">
-            Materiais utilizados
-          </h3>
-          {aph.materiaisUtilizados.length > 0 ? (
-            <ul className="space-y-1 text-sm">
-              {aph.materiaisUtilizados.map((material) => (
-                <li key={material.id} className="flex justify-between gap-3">
-                  <span className="min-w-0 truncate text-foreground">
-                    {material.nome}
-                  </span>
-                  <span className="tabular shrink-0 text-muted-foreground">
-                    {material.quantidade} {material.unidade}
-                  </span>
-                </li>
-              ))}
-            </ul>
-          ) : (
-            <p className="text-sm text-muted-foreground">
-              Nenhum material utilizado.
             </p>
           )}
         </div>

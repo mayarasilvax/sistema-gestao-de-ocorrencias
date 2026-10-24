@@ -87,6 +87,8 @@ export type EstadoVitima =
   | "OBITO";
 
 export interface Vitima {
+  cpf?: string;
+  rg?: string;
   id: string;
   nome?: string;
   idade?: number;
@@ -114,12 +116,9 @@ export interface AtendimentoAPH {
   hospitaisDestino: string[];
   houveApoioExterno: boolean;
   orgaosApoio: string[];
-  materiaisUtilizados: MaterialUtilizado[];
-  /**
-   * Declaração explícita de que a ocorrência não consumiu material.
-   * Evita que uma lista vazia por esquecimento passe pela validação.
-   */
-  nenhumMaterialUtilizado: boolean;
+  /** Campos legados opcionais, mantidos para leitura de ocorrências antigas. */
+  materiaisUtilizados?: MaterialUtilizado[];
+  nenhumMaterialUtilizado?: boolean;
   relatoFinal: string;
   responsavelMatricula: string;
   responsavelNome: string;
@@ -165,6 +164,7 @@ export interface Ocorrencia {
 }
 
 export interface UsuarioSessao {
+  papel?: "PLANTONISTA" | "BOMBEIRO";
   matricula: string;
   nome: string;
   patente: string;

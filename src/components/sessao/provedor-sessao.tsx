@@ -4,9 +4,14 @@ import {
   createContext,
   useCallback,
   useContext,
+  useEffect,
   useMemo,
+  useState,
   useSyncExternalStore,
 } from "react";
+import { prazoSessao } from "@/lib/domain/prazo-sessao";
+import { limparRascunhos } from "@/lib/hooks/use-rascunho";
+import { Button } from "@/components/ui/button";
 import type { UsuarioSessao } from "@/lib/domain/types";
 import { api } from "@/lib/api/client";
 import {
@@ -14,6 +19,7 @@ import {
   inscreverSessao,
   lerSessao,
   limparSessao,
+  expirarSessao,
   sessaoNoServidor,
 } from "@/lib/api/sessao";
 
@@ -45,18 +51,51 @@ function useHidratado(): boolean {
 
 export function ProvedorSessao({ children }: { children: React.ReactNode }) {
   const hidratado = useHidratado();
+  const [aviso, setAviso] = useState(false);
   const sessao = useSyncExternalStore(
     inscreverSessao,
     lerSessao,
     sessaoNoServidor,
   );
 
+  useEffect(() => {
+    if (api.modo !== "http") return;
+    function conferir() {
+      const atual = lerSessao();
+      if (!atual) {
+        setAviso(false);
+        return;
+      }
+      const prazo = prazoSessao(atual.token);
+      if (!atual.usuario.papel || prazo === "expirada") {
+        setAviso(false);
+        expirarSessao();
+      } else setAviso(prazo === "aviso");
+    }
+    const inicial = window.setTimeout(conferir, 0);
+    const timer = window.setInterval(conferir, 15000);
+    window.addEventListener("focus", conferir);
+    return () => {
+      window.clearTimeout(inicial);
+      window.clearInterval(timer);
+      window.removeEventListener("focus", conferir);
+    };
+  }, []);
+
   const entrar = useCallback(async (identificador: string, senha: string) => {
     const { token, usuario } = await api.login({ identificador, senha });
+    setAviso(false);
     gravarSessao({ token, usuario });
   }, []);
 
   const sair = useCallback(() => {
+    setAviso(false);
+    limparRascunhos();
+    try {
+      sessionStorage.removeItem("cbm:retomar");
+    } catch {
+      /* Sem armazenamento. */
+    }
     limparSessao();
   }, []);
 
@@ -70,7 +109,30 @@ export function ProvedorSessao({ children }: { children: React.ReactNode }) {
     [sessao, hidratado, entrar, sair],
   );
 
-  return <Contexto.Provider value={valor}>{children}</Contexto.Provider>;
+  return (
+    <Contexto.Provider value={valor}>
+      {sessao && aviso && (
+        <aside
+          aria-label="Aviso da sessão"
+          className="aviso-sessao border-b border-input bg-card p-4"
+        >
+          <p role="status">
+            Sua sessão expira em menos de dois minutos. Entre novamente para
+            continuar. Os rascunhos desta aba serão preservados.
+          </p>
+          <Button
+            type="button"
+            variant="outline"
+            className="mt-2"
+            onClick={expirarSessao}
+          >
+            Entrar novamente
+          </Button>
+        </aside>
+      )}
+      {children}
+    </Contexto.Provider>
+  );
 }
 
 export function useSessao(): ContextoSessao {

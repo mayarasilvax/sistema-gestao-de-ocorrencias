@@ -1,5 +1,6 @@
 "use client";
 
+import { usePermissao } from "@/components/sessao/guardar-papel";
 import { useState } from "react";
 import { toast } from "sonner";
 import { Check, Loader2 } from "lucide-react";
@@ -27,6 +28,7 @@ export function BotoesMarcadores({
   aoAtualizar: (ocorrencia: Ocorrencia) => void;
   className?: string;
 }) {
+  const permitido = usePermissao("PLANTONISTA");
   const [enviando, setEnviando] = useState<MarcadorTemporal | null>(null);
 
   async function registrar(marcador: MarcadorTemporal) {
@@ -57,7 +59,7 @@ export function BotoesMarcadores({
     <div className={cn("flex flex-wrap gap-2", className)}>
       {ORDEM_MARCADORES.map((marcador) => {
         const registradoEm = ocorrencia.marcadores[marcador];
-        const habilitado = podeRegistrarMarcador(ocorrencia, marcador);
+        const habilitado = permitido && podeRegistrarMarcador(ocorrencia, marcador);
         const carregando = enviando === marcador;
 
         if (registradoEm) {
@@ -81,12 +83,12 @@ export function BotoesMarcadores({
             type="button"
             size="sm"
             variant={habilitado ? "default" : "outline"}
-            disabled={!habilitado || carregando}
+            disabled={!habilitado || enviando !== null}
             onClick={() => registrar(marcador)}
             title={
               habilitado
                 ? `Registrar ${MARCADOR_LABEL[marcador].toLowerCase()}`
-                : "Registre o marcador anterior primeiro"
+                : permitido ? "Registre o marcador anterior primeiro" : "Somente o Plantonista registra horários"
             }
           >
             {carregando ? (

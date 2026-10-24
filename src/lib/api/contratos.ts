@@ -25,6 +25,8 @@ import type {
 /* -------------------------------------------------------------------------- */
 
 export type CodigoErro =
+  | "ACESSO_NEGADO"
+  | "ERRO_INTERNO"
   | "CREDENCIAIS_INVALIDAS"
   | "NAO_AUTENTICADO"
   | "NAO_ENCONTRADO"

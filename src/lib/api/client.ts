@@ -21,7 +21,7 @@ import {
   type LoginResponse,
   type RegistrarMarcadorRequest,
 } from "./contratos";
-import { lerSessao } from "./sessao";
+import { lerSessao, expirarSessao } from "./sessao";
 
 /**
  * Cliente único usado por todas as telas.
@@ -95,11 +95,17 @@ async function requisitar<T>(
 
   if (!resposta.ok) {
     const corpo = (await resposta.json().catch(() => null)) as CorpoErro | null;
+    if (resposta.status === 401 && caminho !== "/auth/login") expirarSessao();
+    const mensagem = resposta.status === 403
+      ? "Seu perfil não tem permissão para esta operação."
+      : resposta.status === 401
+        ? "Sessão inválida ou expirada. Faça login novamente."
+        : "Falha na comunicação com o servidor.";
     throw new ErroApi(
       resposta.status,
-      corpo?.erro.codigo ?? "DADOS_INVALIDOS",
-      corpo?.erro.mensagem ?? "Falha na comunicação com o servidor.",
-      corpo?.erro.campos,
+      corpo?.erro?.codigo ?? "DADOS_INVALIDOS",
+      corpo?.erro?.mensagem ?? mensagem,
+      corpo?.erro?.campos,
     );
   }
 

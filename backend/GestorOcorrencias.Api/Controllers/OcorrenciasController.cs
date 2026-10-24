@@ -48,6 +48,10 @@ public class OcorrenciasController : ControllerBase
         [FromQuery] string? natureza,
         [FromQuery] string? bairro,
         [FromQuery] string? q,
+        [FromQuery] DateOnly? de,
+        [FromQuery] DateOnly? ate,
+        [FromQuery] bool comObito = false,
+        [FromQuery] bool comApoioPolicial = false,
         [FromQuery] int pagina = 1,
         [FromQuery] int porPagina = 20)
     {
@@ -75,13 +79,28 @@ public class OcorrenciasController : ControllerBase
                 o.Logradouro.Contains(q) ||
                 o.Bairro.Contains(q));
 
-        var total = await consulta.CountAsync();
+        if (de.HasValue && ate.HasValue && de > ate)
+            return BadRequest(new { mensagem = "A data inicial deve ser anterior à data final." });
 
-        var ocorrencias = await consulta
-            .OrderByDescending(o => o.Id)
+        // Datas são comparadas no horário operacional de Brasília. O filtro em
+        // memória mantém a mesma semântica em SQLite e PostgreSQL no protótipo.
+        IEnumerable<Ocorrencia> filtradas = await consulta.OrderByDescending(o => o.Id).ToListAsync();
+        if (de.HasValue)
+            filtradas = filtradas.Where(o => DateOnly.FromDateTime(o.Abertura.ToOffset(TimeSpan.FromHours(-3)).Date) >= de.Value);
+        if (ate.HasValue)
+            filtradas = filtradas.Where(o => DateOnly.FromDateTime(o.Abertura.ToOffset(TimeSpan.FromHours(-3)).Date) <= ate.Value);
+        if (comObito)
+            filtradas = filtradas.Where(o => o.HouveObito == true);
+        if (comApoioPolicial)
+            filtradas = filtradas.Where(o => (JsonSerializer.Deserialize<List<string>>(o.OrgaosApoioJson ?? "[]") ?? [])
+                .Any(orgao => orgao.Contains("olícia", StringComparison.OrdinalIgnoreCase)));
+        var resultado = filtradas.ToList();
+        var total = resultado.Count;
+
+        var ocorrencias = resultado
             .Skip((pagina - 1) * porPagina)
             .Take(porPagina)
-            .ToListAsync();
+            .ToList();
 
         var dados = ocorrencias
             .Select(OcorrenciaMapper.ParaResposta)
@@ -120,8 +139,12 @@ public class OcorrenciasController : ControllerBase
         [FromBody] CriarOcorrenciaDto dto)
         
     {
+        if (dto.ViaturasIds.Any(id => !CatalogoOperacional.Viaturas.Any(v => v.Id == id)) ||
+            dto.EquipeIds.Any(id => !CatalogoOperacional.Bombeiros.Any(b => b.Id == id)))
+            return BadRequest(new { mensagem = "Selecione viaturas e bombeiros do catálogo." });
+
         var agora = DateTimeOffset.UtcNow;
-        var periodo = $"{agora:yyyy-MM}";
+        var periodo = $"{agora.ToOffset(TimeSpan.FromHours(-3)):yyyy-MM}";
         var filtroPeriodo = $"{periodo}-%";
 
         // Inicia uma transação para proteger a geração do protocolo.
@@ -129,19 +152,53 @@ public class OcorrenciasController : ControllerBase
             await _context.Database.BeginTransactionAsync();
 
         // Inicializa o contador com o maior protocolo já existente.
-        // Se o contador do mês já existir, ele permanece inalterado.
-        await _context.Database.ExecuteSqlInterpolatedAsync($"""
-            INSERT OR IGNORE INTO "SequenciasProtocolo"
-                ("Periodo", "UltimoNumero")
-            SELECT
-                {periodo},
-                COALESCE(
-                    MAX(CAST(SUBSTR("Numero", 9) AS INTEGER)),
-                    0
-                )
-            FROM "Ocorrencias"
-            WHERE "Numero" LIKE {filtroPeriodo};
-            """);
+        // Inicializa o contador mensal considerando
+        // os protocolos já existentes no banco.
+
+        if (_context.Database.IsNpgsql())
+        {
+            // PostgreSQL
+            await _context.Database.ExecuteSqlInterpolatedAsync($"""
+                INSERT INTO "SequenciasProtocolo"
+                    ("Periodo", "UltimoNumero")
+                SELECT
+                    {periodo},
+                    COALESCE(
+                        MAX(
+                            CAST(
+                                SUBSTRING("Numero" FROM 9)
+                                AS integer
+                            )
+                        ),
+                        0
+                    )
+                FROM "Ocorrencias"
+                WHERE "Numero" LIKE {filtroPeriodo}
+                ON CONFLICT ("Periodo") DO NOTHING;
+                """);
+        }
+        else if (_context.Database.IsSqlite())
+        {
+            // SQLite
+            await _context.Database.ExecuteSqlInterpolatedAsync($"""
+                INSERT OR IGNORE INTO "SequenciasProtocolo"
+                    ("Periodo", "UltimoNumero")
+                SELECT
+                    {periodo},
+                    COALESCE(
+                        MAX(CAST(SUBSTR("Numero", 9) AS INTEGER)),
+                        0
+                    )
+                FROM "Ocorrencias"
+                WHERE "Numero" LIKE {filtroPeriodo};
+                """);
+        }
+        else
+        {
+            throw new NotSupportedException(
+                "Provedor de banco de dados não suportado."
+            );
+        }
 
         // Reserva o próximo número dentro da transação.
         await _context.Database.ExecuteSqlInterpolatedAsync($"""
@@ -164,6 +221,9 @@ public class OcorrenciasController : ControllerBase
         {
             Numero = numeroOcorrencia,
             Status = "EM_ANDAMENTO",
+            SolicitanteNome = dto.Solicitante?.Nome?.Trim(),
+            SolicitanteTelefone = dto.Solicitante?.Telefone?.Trim(),
+            CriadoPorMatricula = User.FindFirstValue(ClaimTypes.NameIdentifier),
             Cep = dto.Endereco.Cep,
             Complemento = dto.Endereco.Complemento,
             PontoReferencia = dto.Endereco.PontoReferencia,
@@ -180,7 +240,7 @@ public class OcorrenciasController : ControllerBase
             NumeroEndereco = dto.Endereco.Numero ?? "",
             Bairro = dto.Endereco.Bairro,
             Cidade = dto.Endereco.Cidade,
-            Uf = dto.Endereco.Uf,
+            Uf = dto.Endereco.Uf.ToUpperInvariant(),
 
             Abertura = agora,
             CriadoEm = agora,
@@ -398,12 +458,24 @@ public class OcorrenciasController : ControllerBase
 
     /// <summary>
     /// Mesmas travas de <c>validarFechamento</c> no front (src/lib/domain/regras.ts):
-    /// vítimas, óbito, encaminhamento hospitalar, apoio externo, materiais e relato
-    /// assinado são obrigatórios antes de concluir.
+    /// vítimas, óbito, encaminhamento hospitalar, apoio externo e relato assinado
+    /// são obrigatórios antes de concluir. Materiais não fazem parte do formulário.
     /// </summary>
     private static List<object> ValidarFechamento(FecharOcorrenciaDto dto)
     {
         var erros = new List<object>();
+        if (dto.HospitaisDestino.Any(h => string.IsNullOrWhiteSpace(h) || h.Length > 200))
+            erros.Add(new { campo = "hospitaisDestino", mensagem = "Informe nomes de hospitais com até 200 caracteres." });
+        if (dto.OrgaosApoio.Any(o => string.IsNullOrWhiteSpace(o) || o.Length > 400))
+            erros.Add(new { campo = "orgaosApoio", mensagem = "Informe órgãos e detalhes com até 400 caracteres." });
+        if (dto.HouveVitimas == false && dto.Vitimas.Count > 0)
+            erros.Add(new { campo = "vitimas", mensagem = "Remova as vítimas ou informe que houve vítimas." });
+        if (dto.HouveObito == false && dto.Vitimas.Any(v => v.Estado == "OBITO"))
+            erros.Add(new { campo = "houveObito", mensagem = "Há uma vítima com estado óbito." });
+        if (dto.HouveEncaminhamentoHospitalar == false && dto.HospitaisDestino.Count > 0)
+            erros.Add(new { campo = "hospitaisDestino", mensagem = "Remova os hospitais ou informe o encaminhamento." });
+        if (dto.HouveApoioExterno == false && dto.OrgaosApoio.Count > 0)
+            erros.Add(new { campo = "orgaosApoio", mensagem = "Remova os órgãos ou informe o apoio externo." });
 
         if (dto.HouveVitimas is null)
         {
@@ -453,23 +525,6 @@ public class OcorrenciasController : ControllerBase
             erros.Add(new { campo = "orgaosApoio", mensagem = "Selecione ao menos um órgão de apoio." });
         }
 
-        var temMateriais = dto.MateriaisUtilizados.Count > 0;
-        if (!temMateriais && dto.NenhumMaterialUtilizado != true)
-        {
-            erros.Add(new
-            {
-                campo = "materiaisUtilizados",
-                mensagem = "Relacione os materiais gastos ou marque que nenhum foi utilizado.",
-            });
-        }
-        if (temMateriais && dto.NenhumMaterialUtilizado == true)
-        {
-            erros.Add(new
-            {
-                campo = "materiaisUtilizados",
-                mensagem = "Não é possível declarar materiais e marcar que nenhum foi utilizado.",
-            });
-        }
 
         var relato = dto.RelatoFinal?.Trim() ?? string.Empty;
         if (relato.Length < TamanhoMinimoRelato)

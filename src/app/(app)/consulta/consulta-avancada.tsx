@@ -62,7 +62,7 @@ export function ConsultaAvancada() {
   return (
     <div className="space-y-6">
       <div>
-        <h1 className="text-2xl font-bold tracking-tight text-foreground">
+        <h1 tabIndex={-1} className="text-2xl font-bold tracking-tight text-foreground">
           Consulta de ocorrências
         </h1>
         <p className="mt-1 text-sm text-muted-foreground">
@@ -224,6 +224,7 @@ export function ConsultaAvancada() {
             : undefined
         }
       >
+        <p role="status" aria-live="polite" className="sr-only">{resultado.carregando ? "Buscando ocorrências." : `${resultado.dados?.total ?? 0} ocorrências encontradas.`}</p>
         {resultado.carregando ? (
           <div className="flex items-center justify-center gap-2 py-12 text-sm text-muted-foreground">
             <Loader2 className="size-4 animate-spin" aria-hidden />
@@ -238,14 +239,15 @@ export function ConsultaAvancada() {
         ) : (
           <div className="overflow-x-auto">
             <table className="w-full min-w-[760px] text-sm">
+              <caption className="sr-only">Ocorrências encontradas</caption>
               <thead>
                 <tr className="border-b border-border text-left text-xs uppercase tracking-wide text-muted-foreground">
-                  <th className="pb-2.5 pr-4 font-semibold">Protocolo</th>
-                  <th className="pb-2.5 pr-4 font-semibold">Data</th>
-                  <th className="pb-2.5 pr-4 font-semibold">Ocorrência</th>
-                  <th className="pb-2.5 pr-4 font-semibold">Local</th>
-                  <th className="pb-2.5 pr-4 font-semibold">Status</th>
-                  <th className="pb-2.5 font-semibold">Ficha</th>
+                  <th scope="col" className="pb-2.5 pr-4 font-semibold">Protocolo</th>
+                  <th scope="col" className="pb-2.5 pr-4 font-semibold">Data</th>
+                  <th scope="col" className="pb-2.5 pr-4 font-semibold">Ocorrência</th>
+                  <th scope="col" className="pb-2.5 pr-4 font-semibold">Local</th>
+                  <th scope="col" className="pb-2.5 pr-4 font-semibold">Status</th>
+                  <th scope="col" className="pb-2.5 font-semibold">Ficha</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-border">

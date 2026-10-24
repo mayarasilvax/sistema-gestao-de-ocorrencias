@@ -28,8 +28,8 @@ function NovaOcorrenciaTeste($identificador) {
         titulo = "TESTE CONCORRENCIA $identificador"
         descricaoInicial = "Ocorrência fictícia para testar protocolos simultâneos."
         gravidade = "BAIXA"
-        viaturasIds = @()
-        equipeIds = @()
+        viaturasIds = @("vtr-01")
+        equipeIds = @("bm-01")
         endereco = @{
             cep = "01001000"
             logradouro = "Rua Fictícia de Testes"
